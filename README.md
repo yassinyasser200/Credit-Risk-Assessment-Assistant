@@ -1,61 +1,92 @@
-# Credit Risk Assessment Assistant
+# Credit Risk Assessment Assistant (merged project)
 
-Educational prototype for credit-risk estimates and lending-information retrieval. It is not a lending approval system and must not be used to make decisions about real applicants.
+Educational prototype. It estimates a credit-risk category, retrieves lending guidance and explores a
+fictional lending-policy graph. It never approves or rejects a loan.
 
-## Current status
+One LangGraph agent (`agent/`) decides which of three tools to call, with a hard limit of five decision cycles:
 
-The LangGraph agent and callable tool interfaces are present. The ML adapter requires a saved scikit-learn pipeline, and the RAG adapter requires an initialized persistent Chroma collection. Those assets are not currently present in this workspace, so the adapters return explicit configuration errors until they are added. The Neo4j tool is a callable placeholder and always reports `NEO4J_NOT_CONFIGURED` until the graph schema, data, and connection are implemented.
+| Tool | Folder | What it does |
+|---|---|---|
+| `predict_credit_risk` | `tools/ml_tool.py`, `ml/` | XGBoost default-probability estimate (8 applicant fields) |
+| `search_lending_docs` | `tools/rag_tool.py`, `rag/` | ChromaDB semantic search over 8 public lending PDFs |
+| `query_lending_graph` | `tools/graph_tool.py`, `knowledge_graph/` | Neo4j facts: products, conditions, documents, policies |
 
-## Setup
+## Layout
 
-Use Python 3.10 or newer. From the repository root, install dependencies:
-
-```powershell
-python -m pip install -r requirements.txt
+```
+agent/            LangGraph agent: state, graph, prompts, routing, logging   <- Member 4
+tools/registry.py  tool registry: descriptions + result envelopes (also Member 4)
+tools/            the three tools the agent calls
+ml/               notebook, dataset, saved model (credit_risk_model.joblib)
+rag/              config, ingest, corpus PDFs, chroma_store (already built)
+knowledge_graph/  Neo4j connection, queries, seed script
+tests/            test_agent_loop.py, test_agent_routing.py, test_graph_tool.py
+docs/             teammates' READMEs and Neo4j screenshots
+ask.py            RAG-only demo (from the RAG role)
 ```
 
-The agent uses Ollama by default. Install and start Ollama separately, then pull the configured model (default `qwen3.5:9b`). Set `OLLAMA_MODEL` and `OLLAMA_BASE_URL` if your local setup differs.
+## Setup (Windows PowerShell; use `source .venv/bin/activate` on macOS/Linux)
 
-## Configuration
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env        # then edit .env: put YOUR Neo4j password
+```
 
-Environment variables:
+**Ollama** (LLM and embeddings): install Ollama, then
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `OLLAMA_MODEL` | `qwen3.5:9b` | Ollama chat model |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
-| `OLLAMA_NUM_CTX` | `8192` | Model context size |
-| `AGENT_LOG` | `logs/agent_log.jsonl` | Agent action log path |
-| `CREDIT_RISK_MODEL_PATH` | `ml/artifacts/credit_risk_pipeline.joblib` | Trusted serialized scikit-learn pipeline |
-| `CHROMA_PERSIST_DIRECTORY` | `rag/chroma_store` | Persistent Chroma database directory |
-| `CHROMA_COLLECTION_NAME` | `lending_documents` | Existing Chroma collection name |
+```powershell
+ollama pull qwen3:8b
+ollama pull nomic-embed-text
+```
 
-Only load model artifacts you trust. Use synthetic or anonymized profiles; do not put personal identifiers or secrets in prompts or logs.
+**Neo4j**: in Neo4j Desktop create an instance, set a password, click Start, then load the demo graph:
+
+```powershell
+python -m knowledge_graph.seed_graph      # prints: Seeded 18 nodes and 24 relationships.
+```
+
+**RAG**: the vector store is already built in `rag/chroma_store`. To rebuild it: `python -m rag.ingest`.
 
 ## Run
-
-From the repository root:
 
 ```powershell
 python -m agent.graph
 ```
 
-Enter `exit` or `quit` to stop. The graph makes at most five LLM decision cycles, can stop early, and logs tool actions. Tool adapters return structured errors when required assets or services are unavailable.
+Type a question at `you>`; `exit` quits. The agent prints `[cycles: n]` after every answer and writes one
+JSON line per action to `logs/agent_log.jsonl`.
 
-## Tool interfaces
+Example questions:
+- `What documents does the personal loan require?` (graph)
+- `Why does debt-to-income ratio matter?` (RAG)
+- `Estimate risk: income 45000, 3 years employed, loan 12000 at 13.5%, 4 years credit history, rent, education loan, no previous default.` (ML)
 
-- `predict_credit_risk(features)`: loads the configured pipeline and returns a risk label, model version, and used features. It rejects empty inputs and, when the model exposes `feature_names_in_`, missing or unknown feature names.
-- `search_lending_docs(query, top_k=4)`: searches an existing Chroma collection and returns passages with source metadata and distances. It returns `no_result` for an empty result set.
-- `query_lending_graph(intent, parameters=None)`: callable placeholder until Neo4j is implemented; currently returns `NEO4J_NOT_CONFIGURED`.
+If an ML field is missing, the agent asks for it; your next message resumes the same conversation.
 
-All tools use the result envelope `tool`, `status`, `data`, and `warnings`. The adapters do not fabricate predictions, documents, or graph facts.
-
-## Test
-
-Run the local contract and mocked-agent tests:
+## Tests
 
 ```powershell
-python -m unittest discover -s tests -v
+pytest -v
 ```
 
-The tests do not require a live Ollama, ChromaDB, or Neo4j service. End-to-end tool success tests still require a trained model artifact and populated Chroma collection. Add Neo4j integration tests when its schema and implementation are ready.
+All tests use a fake LLM, so they need neither Ollama nor Neo4j. `test_live_neo4j` runs only when `NEO4J_URI` is set.
+
+## Agent contract
+
+```python
+from agent.graph import run_agent
+res = run_agent("user text", conversation_state=None)
+# res = {response, state, iteration_count, action_log, missing_fields}
+res2 = run_agent("answer", res["state"])      # resume after ask_user
+```
+
+Every tool result reaches the agent as `{"tool", "status": "ok"|"no_result"|"error", "data", "warnings"}`.
+Errors carry `data.code` (for example `MISSING_FIELDS`, `DATABASE_UNAVAILABLE`, `SEARCH_FAILED`, `TOOL_FAILURE`).
+`tools/registry.py` translates each teammate's native return shape into this envelope.
+
+## Limitations
+
+Simulated training data, fictional graph data and public educational articles. Results are estimates, not
+lending decisions. Do not enter real personal or financial information.

@@ -1,73 +1,70 @@
-"""Credit-risk prediction adapter for a saved scikit-learn pipeline."""
+"""ML tool: predict_credit_risk(features) -> dict.
+
+This is the section 9 function of ml/credit_risk_model.ipynb, copied here unchanged in
+behaviour so the agent can import it as `tools.ml_tool.predict_credit_risk`.
+The only differences from the notebook cell: the model is loaded lazily from
+ml/credit_risk_model.joblib (override with ML_MODEL_PATH) instead of at import time.
+"""
 
 import os
 from pathlib import Path
 
+import joblib
+import pandas as pd
 
-TOOL_NAME = "predict_credit_risk"
-DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[1] / "ml" / "artifacts" / "credit_risk_pipeline.joblib"
+MODEL_PATH = Path(os.getenv("ML_MODEL_PATH") or Path(__file__).resolve().parents[1] / "ml" / "credit_risk_model.joblib")
+
+NUMBER_FIELDS = ["person_income", "person_emp_length", "loan_amnt", "loan_int_rate", "cb_person_cred_hist_length"]
+CHOICE_FIELDS = {
+    "person_home_ownership": ["RENT", "OWN", "MORTGAGE", "OTHER"],
+    "loan_intent": ["EDUCATION", "MEDICAL", "VENTURE", "PERSONAL", "DEBTCONSOLIDATION", "HOMEIMPROVEMENT"],
+    "cb_person_default_on_file": ["Y", "N"],
+}
+# Column order used when the model was trained (notebook cell 19).
+numeric = NUMBER_FIELDS + ["loan_percent_income"]
+categorical = list(CHOICE_FIELDS)
+
+_model = None
 
 
-def _result(status, data, warnings=None):
-    return {"tool": TOOL_NAME, "status": status, "data": data, "warnings": warnings or []}
+def _get_model():
+    global _model
+    if _model is None:
+        _model = joblib.load(MODEL_PATH)
+    return _model
 
 
-def predict_credit_risk(features):
-    """Predict a risk label using the configured saved pipeline, if available."""
-    if not isinstance(features, dict) or not features:
-        return _result("error", {"code": "INVALID_INPUT", "message": "features must be a non-empty object."})
+def predict_credit_risk(features: dict) -> dict:
+    """Estimate the credit risk (chance of default) of one loan applicant.
 
-    model_path = Path(os.getenv("CREDIT_RISK_MODEL_PATH", str(DEFAULT_MODEL_PATH)))
-    if not model_path.is_file():
-        return _result("error", {
-            "code": "MODEL_NOT_FOUND",
-            "message": "No saved credit-risk model is configured.",
-            "expected_path": str(model_path),
-        })
+    features must contain:
+      person_income (yearly income), person_emp_length (years employed), loan_amnt (loan amount),
+      loan_int_rate (interest rate %), cb_person_cred_hist_length (years of credit history),
+      person_home_ownership (RENT, OWN, MORTGAGE, OTHER),
+      loan_intent (EDUCATION, MEDICAL, VENTURE, PERSONAL, DEBTCONSOLIDATION, HOMEIMPROVEMENT),
+      cb_person_default_on_file (Y or N: has the person defaulted before?)
+    """
+    missing = [f for f in NUMBER_FIELDS + list(CHOICE_FIELDS) if f not in features]
+    if missing:
+        return {"status": "error", "error": "missing fields - ask the user for them", "missing_fields": missing}
 
-    try:
-        import joblib
-        import pandas as pd
-    except ImportError:
-        return _result("error", {
-            "code": "DEPENDENCY_MISSING",
-            "message": "Install joblib and pandas to load and use the model.",
-        })
+    for f in NUMBER_FIELDS:
+        if not isinstance(features[f], (int, float)) or features[f] < 0:
+            return {"status": "error", "error": f"{f} must be a positive number"}
+    if features["person_income"] == 0:
+        return {"status": "error", "error": "person_income must be greater than 0"}
 
-    try:
-        model = joblib.load(model_path)
-    except Exception:
-        return _result("error", {"code": "MODEL_LOAD_FAILED", "message": "The saved model could not be loaded."})
+    for f, allowed in CHOICE_FIELDS.items():
+        if features[f] not in allowed:
+            return {"status": "error", "error": f"{f} must be one of {allowed}"}
 
-    expected = getattr(model, "feature_names_in_", None)
-    if expected is not None:
-        expected_names = [str(name) for name in expected]
-        missing = [name for name in expected_names if name not in features]
-        unknown = sorted(set(features) - set(expected_names))
-        if missing or unknown:
-            return _result("error", {
-                "code": "INVALID_FEATURES",
-                "message": "Input features do not match the saved model schema.",
-                "missing": missing,
-                "unknown": unknown,
-            })
-        row = {name: features[name] for name in expected_names}
-    else:
-        row = features
+    row = pd.DataFrame([features])
+    row["loan_percent_income"] = row["loan_amnt"] / row["person_income"]
+    p_default = _get_model().predict_proba(row[numeric + categorical])[0, 1]
 
-    try:
-        prediction = model.predict(pd.DataFrame([row]))[0]
-    except Exception:
-        return _result("error", {
-            "code": "PREDICTION_FAILED",
-            "message": "The model rejected the supplied features.",
-        })
-
-    if hasattr(prediction, "item"):
-        prediction = prediction.item()
-    version = str(getattr(model, "model_version", model_path.stem))
-    return _result("ok", {
-        "risk_label": prediction,
-        "model_version": version,
-        "used_features": row,
-    }, ["Educational estimate only; not a lending approval decision."])
+    return {
+        "status": "ok",
+        "risk_label": "high_risk" if p_default >= 0.5 else "low_risk",
+        "default_probability": round(float(p_default), 3),
+        "note": "Educational estimate from simulated data, not a lending decision.",
+    }

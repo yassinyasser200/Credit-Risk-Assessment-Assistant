@@ -1,0 +1,11 @@
+# Python 3.10+
+# scikit-learn and xgboost are pinned: the saved model (credit_risk_model.joblib)
+# only loads reliably with the same versions that created it.
+scikit-learn==1.9.1
+xgboost==3.2.0
+pandas>=2.2
+numpy>=1.26
+joblib>=1.4
+matplotlib>=3.8
+seaborn>=0.13
+jupyter
