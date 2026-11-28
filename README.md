@@ -3,7 +3,7 @@
 This is the **machine learning tool** for our team's LangGraph agent (Introduction to Data Science, Project 4).
 It trains a classifier that estimates a loan applicant's credit risk, saves the model, and provides a `predict_credit_risk()` function the agent calls as a tool.
 
-> ⚠️ Educational prototype trained on **simulated** data. It gives an estimate, not a real lending decision.
+>  Educational prototype trained on **simulated** data. It gives an estimate, not a real lending decision.
 
 ## Files
 
