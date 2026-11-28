@@ -1,130 +1,118 @@
-# Credit Risk Assessment Assistant
+# Credit Risk Assessment Assistant: ML Tool
 
-An educational **Agentic AI** project that estimates credit-risk categories and helps users explore lending requirements. The application uses **LangGraph** to coordinate three tools: a machine-learning classifier, ChromaDB, and Neo4j.
+This is the **machine learning tool** for our team's LangGraph agent (Introduction to Data Science, Project 4).
+It trains a classifier that estimates a loan applicant's credit risk, saves the model, and provides a `predict_credit_risk()` function the agent calls as a tool.
 
-> **Note:** This project is for academic demonstration only. It does not approve or reject loans and must not be used as real financial advice.
+> ⚠️ Educational prototype trained on **simulated** data. It gives an estimate, not a real lending decision.
 
-## Features
+## Files
 
-- **ML classification:** Predicts a credit-risk category from applicant financial features.
-- **ChromaDB:** Searches lending documents and policies using semantic search.
-- **Neo4j:** Explores relationships between loan products, eligibility conditions, and required documents.
-- **LangGraph agent:** Selects tools based on the user's question and previous results. It can stop early and is limited to a maximum of five decision cycles.
+| File | What it is |
+|---|---|
+| `credit_risk_model.ipynb` | The whole tool: EDA, cleaning, training, evaluation, saving, and the prediction function |
+| `credit_risk_dataset.csv` | The dataset |
+| `credit_risk_model.joblib` | The saved model (preprocessing and XGBoost together), created by the notebook |
+| `requirements.txt` | Python packages |
 
-## Architecture
+## Setup
 
-```mermaid
-flowchart TD
-    A[User] --> B[LangGraph Agent]
-    B --> C[ML Classifier]
-    B --> D[ChromaDB Search]
-    B --> E[Neo4j Query]
-    C --> B
-    D --> B
-    E --> B
-    B --> F[Final Response]
-```
-
-The three tools should work independently as well as through the agent. LangGraph manages the workflow; it is not a database.
-
-## Tech Stack
-
-- Python
-- LangGraph
-- ChromaDB
-- Neo4j
-- scikit-learn
-- LLM provider: **add the provider/model selected by the team**
-
-## Getting Started
-
-### 1. Clone the repository
+Requires Python 3.10 or later.
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
-```
-
-### 2. Create and activate a virtual environment
-
-```bash
+git clone <repo-url>
+cd credit-risk-ml
 python -m venv .venv
-```
-
-Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-macOS / Linux:
-
-```bash
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
-
-Create a `.env` file in the project root and add the settings required by your implementation. For example:
-
-```env
-LLM_API_KEY=your_api_key
-NEO4J_URI=your_neo4j_uri
-NEO4J_USERNAME=your_username
-NEO4J_PASSWORD=your_password
-```
-
-Use the variable names expected by the code. **Never commit `.env`, API keys, passwords, or private applicant data to GitHub.**
-
-### 5. Prepare the project data
-
-Follow the project's scripts or instructions to train/load the ML model, index the lending documents in ChromaDB, and create the Neo4j graph. Add the exact commands here once the implementation is finalized.
-
-### 6. Run the application
-
-Run the project's application entry point. Replace the example below with the actual command used in this repository:
+## Run
 
 ```bash
-python app.py
+jupyter notebook credit_risk_model.ipynb
 ```
 
-## Example Questions
+Then choose **Run All**. It takes a few seconds and recreates `credit_risk_model.joblib`.
 
-- "Estimate the credit-risk category for this applicant."
-- "What documents are required for this loan product?"
-- "Find the policy information about proof of income."
-- "Estimate the risk and explain the related lending requirements."
+The saved model is already included, so you only need to re-run the notebook if you want to retrain.
 
-The assistant should ask for missing information when it is needed and should base its final response on tool results rather than inventing facts.
+> `scikit-learn` and `xgboost` are pinned to exact versions in `requirements.txt`, because the saved model only loads reliably with the versions that created it.
 
-## Testing
+## Dataset
 
-Run the test suite with:
+[Credit Risk Dataset](https://www.kaggle.com/datasets/laotse/credit-risk-dataset) by Lao Tse on Kaggle. Licence: CC0 (public domain).
 
-```bash
-pytest -v
+- It has 32,581 simulated loan applicants. After cleaning, 32,409 remain.
+- The target is `loan_status`: **1 = defaulted**, 0 = did not default. About 22% defaulted.
+- Two columns are **not used**:
+  - `person_age`: protected attribute.
+  - `loan_grade`: the lender assigns it after judging the risk, so a real applicant wouldn't know it.
+
+## Model
+
+Both models use the same pipeline:
+- **Numbers:** missing values filled with the median, then scaled.
+- **Text columns:** one-hot encoded.
+- **Class imbalance:** handled with class weights.
+
+| Test set (20%) | Logistic Regression (baseline) | **XGBoost (saved)** |
+|---|---|---|
+| ROC AUC | 0.851 | **0.942** |
+| Accuracy | 0.777 | **0.903** |
+| Recall (defaults) | 0.779 | **0.807** |
+| F1 (defaults) | 0.605 | **0.785** |
+
+## Using the tool
+
+`predict_credit_risk(features: dict) -> dict` is defined in section 9 of the notebook.
+
+**Input:** all 8 fields are required.
+
+| Field | Meaning | Allowed values |
+|---|---|---|
+| `person_income` | Yearly income | number > 0 |
+| `person_emp_length` | Years employed | number ≥ 0 |
+| `loan_amnt` | Loan amount | number ≥ 0 |
+| `loan_int_rate` | Interest rate (%) | number ≥ 0 |
+| `cb_person_cred_hist_length` | Years of credit history | number ≥ 0 |
+| `person_home_ownership` | Home ownership | `RENT`, `OWN`, `MORTGAGE`, `OTHER` |
+| `loan_intent` | Loan purpose | `EDUCATION`, `MEDICAL`, `VENTURE`, `PERSONAL`, `DEBTCONSOLIDATION`, `HOMEIMPROVEMENT` |
+| `cb_person_default_on_file` | Has defaulted before? | `Y`, `N` |
+
+The function calculates `loan_percent_income` (loan amount ÷ income) itself.
+
+**Example:**
+
+```python
+predict_credit_risk({
+    "person_income": 45000, "person_emp_length": 3, "loan_amnt": 12000, "loan_int_rate": 13.5,
+    "cb_person_cred_hist_length": 4, "person_home_ownership": "RENT",
+    "loan_intent": "EDUCATION", "cb_person_default_on_file": "N",
+})
+# {'status': 'ok', 'risk_label': 'low_risk', 'default_probability': 0.151,
+#  'note': 'Educational estimate from simulated data, not a lending decision.'}
 ```
 
-Test the ML, ChromaDB, and Neo4j tools independently, then test the complete LangGraph workflow, including invalid inputs, tool errors, and the five-cycle limit.
+**Bad input returns an error instead of crashing:**
 
-## Team
+```python
+predict_credit_risk({"person_income": 45000})
+# {'status': 'error', 'error': 'missing fields - ask the user for them',
+#  'missing_fields': ['person_emp_length', 'loan_amnt', ...]}
+```
 
-The project is divided among seven members, covering:
+### As a LangGraph tool
 
-1. ML model and dataset
-2. ChromaDB and document retrieval
-3. Neo4j knowledge graph
-4. LangGraph agent
-5. User interface and input validation
-6. Testing and responsible-use checks
-7. Integration and documentation
+```python
+from langchain_core.tools import tool
+ml_tool = tool(predict_credit_risk)   # the function's docstring becomes the tool description
+```
+
+If the agent is in a different notebook, copy the section 9 cell (it loads `credit_risk_model.joblib`) and keep the `.joblib` file next to it.
 
 ## Limitations
 
-Predictions depend on the selected dataset and model. Retrieved documents and graph data may be sample or educational material. Results are estimates, not lending decisions. Do not enter real personal or financial information.
+- The data is simulated, so the model has not been validated on real lenders or applicants.
+- Removing `person_age` doesn't guarantee fairness, because other features can still act as proxies for it.
+- `default_probability` is the model's estimate. It is not a guaranteed outcome.
