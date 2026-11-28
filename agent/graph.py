@@ -3,8 +3,6 @@ import json
 import os
 import uuid
 from datetime import datetime, timezone
-from typing import Literal, Optional
-
 from langchain_ollama import ChatOllama
 from langgraph.graph import END, StateGraph
 from pydantic import BaseModel, Field
@@ -28,10 +26,10 @@ llm = ChatOllama(**llm_kwargs)
 
 
 class Action(BaseModel):
-    action: Literal["tool_call", "ask_user", "final_answer"]
-    tool_name: Optional[str] = None
+    action: str
+    tool_name: str = None
     tool_input: dict = Field(default_factory=dict)
-    question: Optional[str] = None
+    question: str = None
 
 
 decider = llm.with_structured_output(Action)
@@ -170,7 +168,7 @@ def _normalize_tool_result(name, result):
     }
 
 
-def decision_node(state: AgentState):
+def decision_node(state):
     n = state["iteration_count"] + 1
     action, error = _decide(state, n)
     if action.action == "tool_call":
@@ -180,15 +178,15 @@ def decision_node(state: AgentState):
             error = "DUPLICATE_TOOL_CALL"
     pending = action.model_dump()
     pending["error"] = error
-    return {"iteration_count": n, "pending_action": pending}
+    return {**state, "iteration_count": n, "pending_action": pending}
 
 
-def route_action(state: AgentState):
+def route_action(state):
     return {"tool_call": "tools", "ask_user": "ask",
             "final_answer": "finalize"}[state["pending_action"]["action"]]
 
 
-def tool_node(state: AgentState):
+def tool_node(state):
     pa = state["pending_action"]
     name, inp = pa["tool_name"], pa["tool_input"]
     if name not in TOOLS:
@@ -218,7 +216,7 @@ def tool_node(state: AgentState):
     signatures = list(state.get("tool_call_signatures", []))
     if isinstance(inp, dict):
         signatures.append(_tool_signature(name, inp))
-    return {
+    return {**state,
         "tool_results": state["tool_results"] + [result],
         "tool_call_signatures": signatures,
         "action_log": state["action_log"] + [record],
@@ -226,14 +224,14 @@ def tool_node(state: AgentState):
     }
 
 
-def route_after_tool(state: AgentState):
+def route_after_tool(state):
     return "finalize" if state["iteration_count"] >= MAX_ITERATIONS else "decision"
 
 
-def ask_node(state: AgentState):
+def ask_node(state):
     question = state["pending_action"]["question"]
     record = _log(state, "ask_user", summary=question)
-    return {
+    return {**state,
         "final_response": question,
         "messages": state["messages"] + [{"role": "assistant", "content": question}],
         "action_log": state["action_log"] + [record],
@@ -248,7 +246,7 @@ def _fallback_text(state):
     return "\n".join(lines)
 
 
-def finalize_node(state: AgentState):
+def finalize_node(state):
     pa = state["pending_action"]
     capped = (state["iteration_count"] >= MAX_ITERATIONS
               and pa["action"] == "tool_call")
@@ -269,7 +267,7 @@ def finalize_node(state: AgentState):
         record = _log(state, "final_answer", status="error" if error_code else "ok",
                       summary=text, error_code=error_code)
     log = state["action_log"] + ([record] if record else [])
-    return {
+    return {**state,
         "final_response": text,
         "messages": state["messages"] + [{"role": "assistant", "content": text}],
         "action_log": log,
@@ -296,7 +294,7 @@ def build_graph():
 GRAPH = build_graph()
 
 
-def run_agent(user_text: str, conversation_state=None) -> dict:
+def run_agent(user_text, conversation_state=None):
     prev = conversation_state or {"messages": [], "tool_results": [], "missing_fields": []}
     continuing = bool(prev.get("awaiting_user"))
     state = {
