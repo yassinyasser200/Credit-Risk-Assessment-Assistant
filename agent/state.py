@@ -7,6 +7,8 @@ class AgentState(TypedDict):
     iteration_count: int
     pending_action: Optional[dict]
     tool_results: list
+    tool_call_signatures: list[str]
     action_log: list
     missing_fields: list
     final_response: Optional[str]
+    awaiting_user: bool

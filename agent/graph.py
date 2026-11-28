@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import uuid
@@ -12,7 +13,7 @@ from agent.state import AgentState
 from agent.tools_registry import DESCRIPTIONS, load_tools
 
 MAX_ITERATIONS = 5
-MODEL = os.getenv("OLLAMA_MODEL", "qwen3:8b")
+MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:9b")
 BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 NUM_CTX = int(os.getenv("OLLAMA_NUM_CTX", "8192"))
 MAX_OBS_CHARS = 1500
@@ -28,9 +29,7 @@ llm = ChatOllama(**llm_kwargs)
 
 class Action(BaseModel):
     action: Literal["tool_call", "ask_user", "final_answer"]
-    tool_name: Optional[Literal[
-        "predict_credit_risk", "search_lending_docs", "query_lending_graph"
-    ]] = None
+    tool_name: Optional[str] = None
     tool_input: dict = Field(default_factory=dict)
     question: Optional[str] = None
 
@@ -69,6 +68,8 @@ def _sanitize(obj):
     if isinstance(obj, dict):
         return {k: "[redacted]" if k.lower() in SENSITIVE_KEYS else _sanitize(v)
                 for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize(value) for value in obj]
     return obj
 
 
@@ -85,9 +86,12 @@ def _log(state, action, tool_name=None, tool_input=None, status="ok",
         "output_summary": summary[:200],
         "error_code": error_code,
     }
-    os.makedirs(os.path.dirname(LOG_PATH) or ".", exist_ok=True)
-    with open(LOG_PATH, "a", encoding="utf-8") as f:
-        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    try:
+        os.makedirs(os.path.dirname(LOG_PATH) or ".", exist_ok=True)
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        record["logging_error"] = "LOG_WRITE_FAILED"
     return record
 
 
@@ -113,7 +117,7 @@ def _valid(action):
     if action is None:
         return False
     if action.action == "tool_call":
-        return action.tool_name in TOOLS
+        return action.tool_name in TOOLS and isinstance(action.tool_input, dict)
     if action.action == "ask_user":
         return bool(action.question)
     return True
@@ -134,9 +138,46 @@ def _decide(state, n):
     return Action(action="final_answer"), error
 
 
+def _tool_signature(name, tool_input):
+    payload = json.dumps([name, tool_input], sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _tool_error(name, code, message):
+    return {
+        "tool": name,
+        "status": "error",
+        "data": {"code": code, "message": message},
+        "warnings": [],
+    }
+
+
+def _normalize_tool_result(name, result):
+    if not isinstance(result, dict):
+        return _tool_error(name, "INVALID_TOOL_RESULT", "Tool returned a non-object result.")
+    if result.get("status") not in {"ok", "no_result", "error"}:
+        return _tool_error(name, "INVALID_TOOL_RESULT", "Tool returned an unsupported status.")
+    if not isinstance(result.get("data"), dict):
+        return _tool_error(name, "INVALID_TOOL_RESULT", "Tool result data must be an object.")
+    warnings = result.get("warnings", [])
+    if not isinstance(warnings, list):
+        return _tool_error(name, "INVALID_TOOL_RESULT", "Tool result warnings must be a list.")
+    return {
+        "tool": name,
+        "status": result["status"],
+        "data": result["data"],
+        "warnings": warnings,
+    }
+
+
 def decision_node(state: AgentState):
     n = state["iteration_count"] + 1
     action, error = _decide(state, n)
+    if action.action == "tool_call":
+        signature = _tool_signature(action.tool_name, action.tool_input)
+        if signature in state.get("tool_call_signatures", []):
+            action = Action(action="final_answer")
+            error = "DUPLICATE_TOOL_CALL"
     pending = action.model_dump()
     pending["error"] = error
     return {"iteration_count": n, "pending_action": pending}
@@ -150,29 +191,36 @@ def route_action(state: AgentState):
 def tool_node(state: AgentState):
     pa = state["pending_action"]
     name, inp = pa["tool_name"], pa["tool_input"]
-    try:
-        result = TOOLS[name](**inp)
-        if not isinstance(result, dict) or "status" not in result:
-            result = {"tool": name, "status": "ok", "data": result, "warnings": []}
-    except TypeError:
-        result = {"tool": name, "status": "error",
-                  "data": {"code": "INVALID_INPUT"}, "warnings": []}
-    except Exception:
-        result = {"tool": name, "status": "error",
-                  "data": {"code": "TOOL_FAILURE"}, "warnings": []}
+    if name not in TOOLS:
+        result = _tool_error(name, "UNKNOWN_TOOL", "The requested tool is not registered.")
+    elif not isinstance(inp, dict):
+        result = _tool_error(name, "INVALID_INPUT", "Tool input must be an object.")
+    else:
+        try:
+            result = _normalize_tool_result(name, TOOLS[name](**inp))
+        except TypeError:
+            result = _tool_error(name, "INVALID_INPUT", "Tool input did not match its callable interface.")
+        except Exception:
+            result = _tool_error(name, "TOOL_FAILURE", "The tool failed while processing the request.")
 
     missing = list(state["missing_fields"])
-    if result["status"] == "error" and isinstance(result.get("data"), dict):
-        missing = result["data"].get("missing", missing)
+    if result["status"] == "error":
+        reported_missing = result["data"].get("missing")
+        if isinstance(reported_missing, list):
+            missing = reported_missing
     elif name == "predict_credit_risk" and result["status"] == "ok":
         missing = []
 
-    code = result["data"].get("code") if isinstance(result.get("data"), dict) else None
+    code = result["data"].get("code")
     record = _log(state, "tool_call", name, inp, result["status"],
-                  json.dumps(result.get("data"), ensure_ascii=False, default=str),
+                  json.dumps(_sanitize(result["data"]), ensure_ascii=False, default=str),
                   code if result["status"] == "error" else None)
+    signatures = list(state.get("tool_call_signatures", []))
+    if isinstance(inp, dict):
+        signatures.append(_tool_signature(name, inp))
     return {
         "tool_results": state["tool_results"] + [result],
+        "tool_call_signatures": signatures,
         "action_log": state["action_log"] + [record],
         "missing_fields": missing,
     }
@@ -189,6 +237,7 @@ def ask_node(state: AgentState):
         "final_response": question,
         "messages": state["messages"] + [{"role": "assistant", "content": question}],
         "action_log": state["action_log"] + [record],
+        "awaiting_user": True,
     }
 
 
@@ -215,14 +264,16 @@ def finalize_node(state: AgentState):
         text = _fallback_text(state)
 
     record = None
-    if pa["action"] == "final_answer":
-        record = _log(state, "final_answer", status="error" if pa["error"] else "ok",
-                      summary=text, error_code=pa["error"])
+    if pa["action"] == "final_answer" or capped:
+        error_code = pa.get("error") or ("ITERATION_LIMIT" if capped else None)
+        record = _log(state, "final_answer", status="error" if error_code else "ok",
+                      summary=text, error_code=error_code)
     log = state["action_log"] + ([record] if record else [])
     return {
         "final_response": text,
         "messages": state["messages"] + [{"role": "assistant", "content": text}],
         "action_log": log,
+        "awaiting_user": False,
     }
 
 
@@ -247,15 +298,18 @@ GRAPH = build_graph()
 
 def run_agent(user_text: str, conversation_state=None) -> dict:
     prev = conversation_state or {"messages": [], "tool_results": [], "missing_fields": []}
+    continuing = bool(prev.get("awaiting_user"))
     state = {
         "run_id": uuid.uuid4().hex[:8],
-        "messages": prev["messages"] + [{"role": "user", "content": user_text}],
+        "messages": prev.get("messages", []) + [{"role": "user", "content": user_text}],
         "iteration_count": 0,
         "pending_action": None,
-        "tool_results": prev["tool_results"],
+        "tool_results": prev.get("tool_results", []) if continuing else [],
+        "tool_call_signatures": prev.get("tool_call_signatures", []) if continuing else [],
         "action_log": [],
-        "missing_fields": prev["missing_fields"],
+        "missing_fields": prev.get("missing_fields", []) if continuing else [],
         "final_response": None,
+        "awaiting_user": False,
     }
     out = GRAPH.invoke(state)
     return {

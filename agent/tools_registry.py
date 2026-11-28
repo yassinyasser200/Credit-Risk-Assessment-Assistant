@@ -22,18 +22,16 @@ DESCRIPTIONS = {
 }
 
 
-def _not_implemented(name):
-    def fn(*args, **kwargs):
-        return {"tool": name, "status": "error",
-                "data": {"code": "TOOL_NOT_IMPLEMENTED"}, "warnings": []}
-    return fn
-
-
 def load_tools():
     registry = {}
     for name, (module, attr) in TOOL_SOURCES.items():
         try:
-            registry[name] = getattr(importlib.import_module(module), attr)
-        except (ImportError, AttributeError):
-            registry[name] = _not_implemented(name)
+            tool = getattr(importlib.import_module(module), attr)
+        except (ImportError, AttributeError) as exc:
+            raise RuntimeError(
+                f"Could not load agent tool {name!r} from {module}.{attr}"
+            ) from exc
+        if not callable(tool):
+            raise TypeError(f"Registered agent tool {module}.{attr} is not callable")
+        registry[name] = tool
     return registry
