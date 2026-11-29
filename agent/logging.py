@@ -4,7 +4,7 @@ import json
 import os
 from datetime import datetime, timezone
 
-LOG_PATH = os.getenv("AGENT_LOG", "logs/agent_log.jsonl")
+LOG_PATH = os.getenv("AGENT_LOG") or "logs/agent_log.jsonl"
 SENSITIVE_KEYS = {"name", "id", "email", "phone", "password", "api_key", "token",
                   "person_income", "loan_amnt"}
 

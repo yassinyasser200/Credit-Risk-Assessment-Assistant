@@ -148,6 +148,7 @@ def load_tools():
     for name, (module, attr) in TOOL_SOURCES.items():
         try:
             registry[name] = _wrap(name, getattr(importlib.import_module(module), attr))
-        except (ImportError, AttributeError):
+        except (ImportError, AttributeError) as exc:
+            print(f"[tool load] {name} not available: {type(exc).__name__}: {exc}")
             registry[name] = _not_implemented(name)
     return registry

@@ -22,17 +22,37 @@ Rules:
   After a MISSING_FIELDS error, ask the user; once they answer, call the tool again.
 - Use query_lending_graph for products, conditions, documents and policies; use
   search_lending_docs for general explanations; use predict_credit_risk only for an applicant estimate.
+- Questions about lending, credit, loans, or why/how a lending concept matters are answered from
+  search_lending_docs or query_lending_graph, even if you already know the answer. Use
+  final_answer without a tool only for greetings and small talk, or when the observations
+  already answer the request.
+- Earlier requests were already answered and their results are gone. Act on the latest user
+  request (plus the clarification exchange that follows it). If it needs a prediction, a document
+  or a policy fact, call the tool again; never answer from earlier turns.
+- Copy numbers exactly as the user wrote them, including a minus sign. Never correct, round or
+  reinterpret a value; the tool validates it.
 - Never approve or reject an applicant. A prediction is an estimate.
 - Decision cycle {n} of {max_n}.
+
+Examples (request -> action):
+- "hello" -> final_answer
+- "Why does debt-to-income ratio matter?" -> tool_call search_lending_docs,
+  tool_input {{"query": "why debt-to-income ratio matters"}}
+- "What documents does the personal loan require?" -> tool_call query_lending_graph,
+  tool_input {{"intent": "documents_for_product", "parameters": {{"product_id": "PROD_PERSONAL"}}}}
 """
 
 FINAL_PROMPT = """Write the final answer to the user from the tool observations only.
 - Do not invent values, sources or policy statements.
+- Use only the tool observations of this request. If they are empty and the request needs data,
+  say that nothing was retrieved.
 - Keep the model estimate separate from retrieved policy text and graph facts.
 - Name the sources you used (document file names for retrieved passages). Label predictions as
   estimates, never approved/denied.
 - Graph products, conditions and policies are fictional demo data: say so when you use them.
 - If a tool failed, was empty, or information is missing, say what remains unresolved.
+- When two predictions are compared, label the changed one as hypothetical and say it does not
+  guarantee any outcome.
 {cap_note}"""
 
 
@@ -68,7 +88,9 @@ def _observations(state):
 
 
 def _conversation(state):
-    return "\n".join(f"{m['role']}: {m['content']}" for m in state["messages"])
+    # earlier final answers are not evidence, so they are left out of the prompts
+    return "\n".join(f"{m['role']}: {m['content']}" for m in state["messages"]
+                     if m.get("kind") != "answer")
 
 
 def build_decision_prompt(state, n, max_n, descriptions):

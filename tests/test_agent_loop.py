@@ -136,3 +136,31 @@ def test_iteration_never_exceeds_five():
     for acts in ([], [g.Action(action="final_answer")]):
         r = run(FakeDecider(acts, default=tool("query_lending_graph", intent="x")))
         assert 0 <= r["iteration_count"] <= 5
+
+
+def test_tool_results_do_not_carry_over_between_turns():
+    r = run(FakeDecider([tool("query_lending_graph", intent="docs"),
+                         g.Action(action="final_answer")]))
+    assert len(r["state"]["tool_results"]) == 1
+    g.decider = FakeDecider([g.Action(action="final_answer")])
+    r2 = g.run_agent("another question", r["state"])
+    assert r2["state"]["tool_results"] == []
+    assert len(r2["state"]["messages"]) == 4
+
+
+def test_earlier_answers_are_not_in_the_decision_prompt():
+    r = run(FakeDecider([g.Action(action="final_answer")]), "first question")
+    from agent.prompts import build_decision_prompt
+    r["state"]["messages"][-1]["content"] = "OLD ANSWER 0.151"
+    state = {**r["state"], "messages": r["state"]["messages"] + [{"role": "user", "content": "second"}]}
+    prompt = build_decision_prompt(state, 1, 5, {})
+    text = " ".join(part for _, part in prompt)
+    assert "OLD ANSWER" not in text and "second" in text and "first question" in text
+
+
+def test_clarification_question_stays_in_the_prompt():
+    r = run(FakeDecider([g.Action(action="ask_user", question="need income")]))
+    from agent.prompts import build_decision_prompt
+    state = {**r["state"], "messages": r["state"]["messages"] + [{"role": "user", "content": "45000"}]}
+    text = " ".join(part for _, part in build_decision_prompt(state, 1, 5, {}))
+    assert "need income" in text
