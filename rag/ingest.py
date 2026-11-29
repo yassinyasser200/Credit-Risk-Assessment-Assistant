@@ -1,5 +1,4 @@
-
-import  csv
+import csv
 from langchain_ollama import OllamaEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import PyPDFLoader
@@ -7,12 +6,14 @@ from langchain_chroma import Chroma
 from rag import config
 
 
-
 def get_store(embedder=None):
-    embedder = embedder or OllamaEmbeddings(model=config.EMBED_MODEL, **config.EMBED_KWARGS)
+    if embedder is None:
+        kwargs = {**config.EMBED_KWARGS}
+        if config.OLLAMA_BASE_URL:
+            kwargs["base_url"] = config.OLLAMA_BASE_URL
+        embedder = OllamaEmbeddings(model=config.EMBED_MODEL, **kwargs)
     return Chroma(collection_name=config.COLLECTION_NAME,
                   embedding_function=embedder, persist_directory=config.DB_DIR)
-
 
 
 def build_chunks():
@@ -40,7 +41,6 @@ def build_chunks():
                 chunks.extend(splitter.split_documents([doc]))
 
     return chunks
-
 
 
 def main(rebuild=False):

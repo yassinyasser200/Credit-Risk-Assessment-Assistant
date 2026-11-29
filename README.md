@@ -11,6 +11,19 @@ One LangGraph agent (`agent/`) decides which of three tools to call, with a hard
 | `search_lending_docs` | `tools/rag_tool.py`, `rag/` | ChromaDB semantic search over 8 public lending PDFs |
 | `query_lending_graph` | `tools/graph_tool.py`, `knowledge_graph/` | Neo4j facts: products, conditions, documents, policies |
 
+## Architecture
+
+```mermaid
+flowchart TD
+    U([User Request]) --> D[decision_node: Plan + Action LLM]
+    D -->|tool_call| T[tool_node: ML / ChromaDB / Neo4j]
+    D -->|ask_user| A[ask_node] --> E1([END: wait for user])
+    D -->|final_answer| F[finalize_node: Grounded Response]
+    T -->|iteration < 5| D
+    T -->|iteration >= 5| F
+    F --> E2([END])
+```
+
 ## Layout
 
 ```
@@ -20,7 +33,7 @@ tools/            the three tools the agent calls
 ml/               notebook, dataset, saved model (credit_risk_model.joblib)
 rag/              config, ingest, corpus PDFs, chroma_store (already built)
 knowledge_graph/  Neo4j connection, queries, seed script
-tests/            test_agent_loop.py, test_agent_routing.py, test_graph_tool.py
+tests/            test_agent_loop.py, test_agent_orchestration.py, test_agent_routing.py, test_graph_tool.py
 docs/             teammates' READMEs and Neo4j screenshots
 ask.py            RAG-only demo (from the RAG role)
 ```
@@ -31,13 +44,13 @@ ask.py            RAG-only demo (from the RAG role)
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env        # then edit .env: put YOUR Neo4j password
+copy .env.example .env        # then edit .env: set Neo4j + Ollama settings (OLLAMA_MODEL, etc.)
 ```
 
-**Ollama** (LLM and embeddings): install Ollama, then
+**Ollama** (LLM and embeddings): install Ollama, then pull the LLM configured as `OLLAMA_MODEL` in `.env` and the embedding model (`OLLAMA_EMBED_MODEL`):
 
 ```powershell
-ollama pull qwen3:8b
+ollama pull <your-OLLAMA_MODEL>
 ollama pull nomic-embed-text
 ```
 

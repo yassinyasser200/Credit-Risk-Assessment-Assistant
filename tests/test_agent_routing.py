@@ -6,6 +6,8 @@ import agent.graph as g
 from tools import registry as reg
 from knowledge_graph.queries import INTENTS
 
+STATED = ("I earn 45000 a year, employed 3 years, borrowing 12000 at 13.5% for education. "
+          "I rent, my credit history is 4 years and I never had a default.")
 FEATURES = {
     "person_income": 45000, "person_emp_length": 3, "loan_amnt": 12000, "loan_int_rate": 13.5,
     "cb_person_cred_hist_length": 4, "person_home_ownership": "RENT",
@@ -137,7 +139,7 @@ def _ml_action(features):
 
 def test_graph_runs_real_ml_tool_then_stops(real_ml):
     g.decider = FakeDecider([_ml_action(FEATURES), g.Action(action="final_answer")])
-    r = g.run_agent("estimate risk")
+    r = g.run_agent(STATED)
     result = r["state"]["tool_results"][0]
     assert result["status"] == "ok" and result["data"]["risk_label"] in {"low_risk", "high_risk"}
     assert r["iteration_count"] == 2 and r["missing_fields"] == []
@@ -155,13 +157,13 @@ def test_graph_reports_missing_ml_fields_then_asks(real_ml):
 def test_graph_normalises_llm_strings_before_calling_model(real_ml):
     messy = {**FEATURES, "person_income": "45000", "loan_intent": "education"}
     g.decider = FakeDecider([_ml_action(messy), g.Action(action="final_answer")])
-    r = g.run_agent("estimate risk")
+    r = g.run_agent(STATED)
     assert r["state"]["tool_results"][0]["status"] == "ok"
 
 
 def test_log_redacts_income_and_loan_amount(real_ml):
     g.decider = FakeDecider([_ml_action(FEATURES), g.Action(action="final_answer")])
-    r = g.run_agent("estimate risk")
+    r = g.run_agent(STATED)
     logged = r["action_log"][0]["sanitized_input"]["features"]
     assert logged["person_income"] == "[redacted]" and logged["loan_amnt"] == "[redacted]"
     assert logged["loan_intent"] == "EDUCATION"
@@ -223,3 +225,25 @@ def test_final_prompt_mentions_cap_only_when_capped():
     state = {"messages": [], "tool_results": []}
     assert "5-cycle limit" in build_final_prompt(state, True, 5)[0][1]
     assert "5-cycle limit" not in build_final_prompt(state, False, 5)[0][1]
+
+
+def test_final_prompt_marks_fictional_demo_only_when_graph_used():
+    from agent.prompts import build_final_prompt
+    rag_state = {"messages": [], "tool_results": [{"tool": "search_lending_docs", "status": "ok"}]}
+    graph_state = {"messages": [], "tool_results": [{"tool": "query_lending_graph", "status": "ok"}]}
+    assert "Do not label public educational PDFs" in build_final_prompt(rag_state, False, 5)[0][1]
+    assert "fictional demo data: say so" in build_final_prompt(graph_state, False, 5)[0][1]
+
+
+def test_ml_tool_rejects_boolean_for_numeric_field():
+    from tools.ml_tool import predict_credit_risk
+    res = predict_credit_risk({**FEATURES, "person_emp_length": True})
+    assert res["status"] == "error"
+
+
+def test_env_driven_llm_config_requires_ollama_model(monkeypatch):
+    monkeypatch.setattr(g, "llm", None)
+    monkeypatch.setattr(g, "_default_llm", None)
+    monkeypatch.delenv("OLLAMA_MODEL", raising=False)
+    with pytest.raises(RuntimeError, match="OLLAMA_MODEL"):
+        g._get_llm()

@@ -21,7 +21,7 @@ def _sanitize(obj):
 
 
 def log_action(state, action, tool_name=None, tool_input=None, status="ok",
-         summary="", error_code=None):
+         summary="", error_code=None, extra=None):
     record = {
         "timestamp": _now(),
         "run_id": state["run_id"],
@@ -32,6 +32,7 @@ def log_action(state, action, tool_name=None, tool_input=None, status="ok",
         "status": status,
         "output_summary": summary[:200],
         "error_code": error_code,
+        **(extra or {}),
     }
     os.makedirs(os.path.dirname(LOG_PATH) or ".", exist_ok=True)
     with open(LOG_PATH, "a", encoding="utf-8") as f:

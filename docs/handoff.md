@@ -52,6 +52,8 @@ Each action writes one JSON line to `logs/agent_log.jsonl`. The fields are:
 - `timestamp` (UTC), `run_id`, `iteration`
 - `selected_action`: `tool_call`, `ask_user` or `final_answer`
 - `tool_name`: the tool used, or null
+- `tool_label` (on `tool_call`): `"ml"`, `"rag"`, or `"neo4j"`
+- `tools_used` / `tools_used_labels` / `tool_mode` (on `final_answer` / `ask_user`): tools used in that run (e.g., `tool_mode`: `"none"`, `"ml"`, `"rag"`, `"neo4j"`, or `"ml+rag+neo4j"`)
 - `sanitized_input`: the tool input, with private values replaced by `[redacted]`
 - `status`: `ok`, `no_result` or `error`
 - `output_summary`: the first 200 characters of the output
@@ -62,7 +64,7 @@ These keys get redacted: `name`, `id`, `email`, `phone`, `password`, `api_key`, 
 An example line, just to show the format:
 
 ```json
-{"timestamp": "2026-11-28T18:00:00+00:00", "run_id": "a1b2c3d4", "iteration": 1, "selected_action": "tool_call", "tool_name": "query_lending_graph", "sanitized_input": {"intent": "documents_for_product", "parameters": {"product_id": "PROD_PERSONAL"}}, "status": "ok", "output_summary": "{\"intent\": \"documents_for_product\", ...", "error_code": null}
+{"timestamp": "2026-11-28T18:00:00+00:00", "run_id": "a1b2c3d4", "iteration": 1, "selected_action": "tool_call", "tool_name": "query_lending_graph", "tool_label": "neo4j", "sanitized_input": {"intent": "documents_for_product", "parameters": {"product_id": "PROD_PERSONAL"}}, "status": "ok", "output_summary": "{\"intent\": \"documents_for_product\", ...", "error_code": null}
 ```
 
 ## Traces
@@ -70,16 +72,24 @@ An example line, just to show the format:
 
 **1. ML only.** Ask for a risk estimate and give all 8 fields. It should call `predict_credit_risk` once and then answer.
 
-...
+- **Observed trace (2 cycles, `tool_mode: "ml"`):**
+  - Cycle 1: `tool_call` → `predict_credit_risk` (`tool_label: "ml"`, all 8 stated features, `person_income` and `loan_amnt` redacted in log) → `status: "ok"`, `risk_label: "low_risk"`, `default_probability: 0.151`.
+  - Cycle 2: `final_answer` → reports the `0.151` (`low_risk`) estimate, lists the 8 `inputs_used`, and labels it an educational estimate from simulated data.
 
 **2. RAG or graph.** Ask "What documents does the personal loan require?". It should call `query_lending_graph` and then answer.
 
-...
+- **Observed trace (2 cycles, `tool_mode: "neo4j"`):**
+  - Cycle 1: `tool_call` → `query_lending_graph` (`tool_label: "neo4j"`, `{"intent": "documents_for_product", "parameters": {"product_id": "PROD_PERSONAL"}}`) → `status: "ok"`, returning `DOC_BANK_STATEMENTS`, `DOC_NATIONAL_ID`, `DOC_PAYSLIPS`.
+  - Cycle 2: `final_answer` → lists the 3 required documents (6 months bank statements, National ID copy, last 3 payslips) and notes they come from fictional demonstration graph data.
 
 **3. Clarification.** Ask "Estimate my risk, income 45000". It should ask for the missing fields. Then answer, and check that the run continues from the same state.
 
-...
+- **Observed trace (2 turns, continuing with `res["state"]`):**
+  - **Turn 1** (`"Estimate my risk: income 45000, loan 12000, I rent."`, 1 cycle): `ask_user` asks for the missing fields (`person_emp_length`, `loan_int_rate`, `cb_person_cred_hist_length`, `loan_intent`, `cb_person_default_on_file`) and appends the question to `state["messages"]`.
+  - **Turn 2** (`run_agent("<missing fields>", r1["state"])`, 2 cycles, `tool_mode: "ml"`): Cycle 1 calls `predict_credit_risk` combining the Turn 1 values (`45000`, `12000`, `RENT`) with the Turn 2 values (`3`, `13.5`, `4`, `EDUCATION`, `N`) → `status: "ok"`, `default_probability: 0.151` (`low_risk`); Cycle 2 outputs `final_answer`. Message history carries forward across turns (`tool_results` resets per run).
 
 **4. Error handling.** Stop the Neo4j instance and ask a graph question. The tool should return `DATABASE_UNAVAILABLE`, and the answer should say what could not be found.
 
-...
+- **Observed trace (from `logs/agent_log.jsonl`, `run_id: dd1e5316`):**
+  - Cycle 1: `tool_call` → `query_lending_graph` (`{"intent": "documents_for_product", "parameters": {"product_id": "PROD_PERSONAL"}}`) → `status: "error"`, `error_code: "DATABASE_UNAVAILABLE"`, message: `"Cannot reach Neo4j. Is it running, and are the credentials right?"`.
+  - Cycle 2: Controlled fallback without crashing — informs the user that the loan-product graph database is currently unavailable (so the demo product documents could not be retrieved) and offers to search public lending documentation instead if desired.

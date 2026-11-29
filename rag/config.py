@@ -1,4 +1,9 @@
+import os
 from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 RAG_DIR = Path(__file__).parent
 CORPUS_DIR = RAG_DIR / "corpus"
@@ -8,7 +13,8 @@ DB_DIR = str(RAG_DIR / "chroma_store")
 COLLECTION_NAME = "lending_docs"
 
 # Embeddings
-EMBED_MODEL = "nomic-embed-text"
+EMBED_MODEL = os.getenv("OLLAMA_EMBED_MODEL") or "nomic-embed-text"
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL") or None
 EMBED_KWARGS = {"num_gpu": 0}
 
 # Chunking

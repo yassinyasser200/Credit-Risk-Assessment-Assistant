@@ -49,7 +49,7 @@ def predict_credit_risk(features: dict) -> dict:
         return {"status": "error", "error": "missing fields - ask the user for them", "missing_fields": missing}
 
     for f in NUMBER_FIELDS:
-        if not isinstance(features[f], (int, float)) or features[f] < 0:
+        if isinstance(features[f], bool) or not isinstance(features[f], (int, float)) or features[f] < 0:
             return {"status": "error", "error": f"{f} must be a positive number"}
     if features["person_income"] == 0:
         return {"status": "error", "error": "person_income must be greater than 0"}

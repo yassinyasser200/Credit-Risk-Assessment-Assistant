@@ -143,3 +143,14 @@ def test_live_neo4j():
     path = query_lending_graph("product_policy_path", {"product_id": "PROD_PERSONAL"})
     assert {r["type"] for r in path["data"]["relationships"]} == {"HAS_CONDITION", "REQUIRES_DOCUMENT", "GOVERNED_BY"}
     assert query_lending_graph("product_conditions", {"product_id": "NOPE"})["status"] == "no_result"
+
+
+
+@pytest.mark.skipif(not os.getenv("NEO4J_URI"), reason="set NEO4J_URI to run against a real Neo4j")
+def test_extended_graph_intents_live():
+    assert query_lending_graph("list_policies")["status"] == "ok"
+    concepts = query_lending_graph("concept_relationships")
+    assert concepts["status"] == "ok"
+    assert any(r["type"] == "RELATED_TO" for r in concepts["data"]["relationships"])
+    overview = query_lending_graph("graph_overview")
+    assert overview["status"] == "ok" and len(overview["data"]["relationships"]) == 24
