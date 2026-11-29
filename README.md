@@ -1,130 +1,92 @@
-# Credit Risk Assessment Assistant
+# Credit Risk Assessment Assistant (merged project)
 
-An educational **Agentic AI** project that estimates credit-risk categories and helps users explore lending requirements. The application uses **LangGraph** to coordinate three tools: a machine-learning classifier, ChromaDB, and Neo4j.
+Educational prototype. It estimates a credit-risk category, retrieves lending guidance and explores a
+fictional lending-policy graph. It never approves or rejects a loan.
 
-> **Note:** This project is for academic demonstration only. It does not approve or reject loans and must not be used as real financial advice.
+One LangGraph agent (`agent/`) decides which of three tools to call, with a hard limit of five decision cycles:
 
-## Features
+| Tool | Folder | What it does |
+|---|---|---|
+| `predict_credit_risk` | `tools/ml_tool.py`, `ml/` | XGBoost default-probability estimate (8 applicant fields) |
+| `search_lending_docs` | `tools/rag_tool.py`, `rag/` | ChromaDB semantic search over 8 public lending PDFs |
+| `query_lending_graph` | `tools/graph_tool.py`, `knowledge_graph/` | Neo4j facts: products, conditions, documents, policies |
 
-- **ML classification:** Predicts a credit-risk category from applicant financial features.
-- **ChromaDB:** Searches lending documents and policies using semantic search.
-- **Neo4j:** Explores relationships between loan products, eligibility conditions, and required documents.
-- **LangGraph agent:** Selects tools based on the user's question and previous results. It can stop early and is limited to a maximum of five decision cycles.
+## Layout
 
-## Architecture
-
-```mermaid
-flowchart TD
-    A[User] --> B[LangGraph Agent]
-    B --> C[ML Classifier]
-    B --> D[ChromaDB Search]
-    B --> E[Neo4j Query]
-    C --> B
-    D --> B
-    E --> B
-    B --> F[Final Response]
+```
+agent/            LangGraph agent: state, graph, prompts, routing, logging   <- Member 4
+tools/registry.py  tool registry: descriptions + result envelopes (also Member 4)
+tools/            the three tools the agent calls
+ml/               notebook, dataset, saved model (credit_risk_model.joblib)
+rag/              config, ingest, corpus PDFs, chroma_store (already built)
+knowledge_graph/  Neo4j connection, queries, seed script
+tests/            test_agent_loop.py, test_agent_routing.py, test_graph_tool.py
+docs/             teammates' READMEs and Neo4j screenshots
+ask.py            RAG-only demo (from the RAG role)
 ```
 
-The three tools should work independently as well as through the agent. LangGraph manages the workflow; it is not a database.
-
-## Tech Stack
-
-- Python
-- LangGraph
-- ChromaDB
-- Neo4j
-- scikit-learn
-- LLM provider: **add the provider/model selected by the team**
-
-## Getting Started
-
-### 1. Clone the repository
-
-```bash
-git clone <repository-url>
-cd <repository-folder>
-```
-
-### 2. Create and activate a virtual environment
-
-```bash
-python -m venv .venv
-```
-
-Windows PowerShell:
+## Setup (Windows PowerShell; use `source .venv/bin/activate` on macOS/Linux)
 
 ```powershell
+python -m venv .venv
 .venv\Scripts\Activate.ps1
-```
-
-macOS / Linux:
-
-```bash
-source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
 pip install -r requirements.txt
+copy .env.example .env        # then edit .env: put YOUR Neo4j password
 ```
 
-### 4. Configure environment variables
+**Ollama** (LLM and embeddings): install Ollama, then
 
-Create a `.env` file in the project root and add the settings required by your implementation. For example:
-
-```env
-LLM_API_KEY=your_api_key
-NEO4J_URI=your_neo4j_uri
-NEO4J_USERNAME=your_username
-NEO4J_PASSWORD=your_password
+```powershell
+ollama pull qwen3:8b
+ollama pull nomic-embed-text
 ```
 
-Use the variable names expected by the code. **Never commit `.env`, API keys, passwords, or private applicant data to GitHub.**
+**Neo4j**: in Neo4j Desktop create an instance, set a password, click Start, then load the demo graph:
 
-### 5. Prepare the project data
-
-Follow the project's scripts or instructions to train/load the ML model, index the lending documents in ChromaDB, and create the Neo4j graph. Add the exact commands here once the implementation is finalized.
-
-### 6. Run the application
-
-Run the project's application entry point. Replace the example below with the actual command used in this repository:
-
-```bash
-python app.py
+```powershell
+python -m knowledge_graph.seed_graph      # prints: Seeded 18 nodes and 24 relationships.
 ```
 
-## Example Questions
+**RAG**: the vector store is already built in `rag/chroma_store`. To rebuild it: `python -m rag.ingest`.
 
-- "Estimate the credit-risk category for this applicant."
-- "What documents are required for this loan product?"
-- "Find the policy information about proof of income."
-- "Estimate the risk and explain the related lending requirements."
+## Run
 
-The assistant should ask for missing information when it is needed and should base its final response on tool results rather than inventing facts.
+```powershell
+python -m agent.graph
+```
 
-## Testing
+Type a question at `you>`; `exit` quits. The agent prints `[cycles: n]` after every answer and writes one
+JSON line per action to `logs/agent_log.jsonl`.
 
-Run the test suite with:
+Example questions:
+- `What documents does the personal loan require?` (graph)
+- `Why does debt-to-income ratio matter?` (RAG)
+- `Estimate risk: income 45000, 3 years employed, loan 12000 at 13.5%, 4 years credit history, rent, education loan, no previous default.` (ML)
 
-```bash
+If an ML field is missing, the agent asks for it; your next message resumes the same conversation.
+
+## Tests
+
+```powershell
 pytest -v
 ```
 
-Test the ML, ChromaDB, and Neo4j tools independently, then test the complete LangGraph workflow, including invalid inputs, tool errors, and the five-cycle limit.
+All tests use a fake LLM, so they need neither Ollama nor Neo4j. `test_live_neo4j` runs only when `NEO4J_URI` is set.
 
-## Team
+## Agent contract
 
-The project is divided among seven members, covering:
+```python
+from agent.graph import run_agent
+res = run_agent("user text", conversation_state=None)
+# res = {response, state, iteration_count, action_log, missing_fields}
+res2 = run_agent("answer", res["state"])      # resume after ask_user
+```
 
-1. ML model and dataset
-2. ChromaDB and document retrieval
-3. Neo4j knowledge graph
-4. LangGraph agent
-5. User interface and input validation
-6. Testing and responsible-use checks
-7. Integration and documentation
+Every tool result reaches the agent as `{"tool", "status": "ok"|"no_result"|"error", "data", "warnings"}`.
+Errors carry `data.code` (for example `MISSING_FIELDS`, `DATABASE_UNAVAILABLE`, `SEARCH_FAILED`, `TOOL_FAILURE`).
+`tools/registry.py` translates each teammate's native return shape into this envelope.
 
 ## Limitations
 
-Predictions depend on the selected dataset and model. Retrieved documents and graph data may be sample or educational material. Results are estimates, not lending decisions. Do not enter real personal or financial information.
+Simulated training data, fictional graph data and public educational articles. Results are estimates, not
+lending decisions. Do not enter real personal or financial information.

@@ -1,0 +1,32 @@
+# Python 3.10+
+# ML tool (pinned: the saved model only loads reliably with these versions)
+scikit-learn==1.9.1
+xgboost==3.2.0
+pandas>=2.2
+numpy>=1.26
+joblib>=1.4
+
+# LangGraph agent
+langgraph>=1.0
+langchain-core>=0.3
+langchain-ollama>=0.3
+pydantic>=2
+
+# RAG tool (ChromaDB + Ollama embeddings)
+chromadb>=0.5
+langchain-chroma>=0.2
+langchain-community>=0.3
+langchain-text-splitters>=0.3
+pypdf>=4
+
+# Neo4j tool
+neo4j>=5.8
+python-dotenv>=1.0
+
+# Tests
+pytest>=8
+
+# Only needed to open/re-run the ML notebook (ml/credit_risk_model.ipynb)
+# matplotlib>=3.8
+# seaborn>=0.13
+# jupyter
