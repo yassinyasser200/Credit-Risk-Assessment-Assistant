@@ -66,7 +66,7 @@ export class GraphView {
     this.controls.autoRotate = !this.reducedMotion;
     this.controls.autoRotateSpeed = 0.6;
     this.controls.minDistance = 4;
-    this.controls.maxDistance = 40;
+    this.controls.maxDistance = 60;
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
     const d = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -82,8 +82,13 @@ export class GraphView {
       this.mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     });
     el.addEventListener('pointerleave', () => this.mouse.set(-10, -10));
-    el.addEventListener('click', () => {
-      if (this.hovered) this.select(this.hovered);
+    el.addEventListener('click', (e) => {
+      // raycast at the click point itself (hover is only refreshed once per frame)
+      const r = el.getBoundingClientRect();
+      const p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      this.raycaster.setFromCamera(p, this.camera);
+      const hit = this.raycaster.intersectObjects([...this.nodes.values()].map((n) => n.hit), false)[0];
+      this.select(hit ? hit.object.userData.id : null);
     });
 
     this._ro = new ResizeObserver(() => this.resize());
@@ -120,6 +125,10 @@ export class GraphView {
       const mesh = new THREE.Mesh(geometryFor(style.shape), new THREE.MeshStandardMaterial({
         color: style.color, emissive: style.color, emissiveIntensity: 0.35, metalness: 0.2, roughness: 0.35 }));
       mesh.userData.id = e.id;
+      // a larger invisible sphere makes small nodes easy to hover and click
+      const hit = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 12), new THREE.MeshBasicMaterial({ visible: false }));
+      hit.userData.id = e.id;
+      mesh.add(hit);
       const tag = document.createElement('div');
       tag.className = 'graph-tag';
       tag.innerHTML = `<span class="dot" style="background:${style.css}"></span>${escapeHtml(e.name || e.id)}`;
@@ -131,7 +140,7 @@ export class GraphView {
       mesh.position.copy(pos);
       mesh.scale.setScalar(0.01);
       this.scene.add(mesh);
-      this.nodes.set(e.id, { data: e, mesh, label, pos, vel: new THREE.Vector3() });
+      this.nodes.set(e.id, { data: e, mesh, hit, label, pos, vel: new THREE.Vector3() });
       if (window.gsap) window.gsap.to(mesh.scale, { x: 1, y: 1, z: 1, duration: this.reducedMotion ? 0 : 0.8, ease: 'back.out(2)', delay: Math.random() * 0.4 });
       else mesh.scale.setScalar(1);
     }
@@ -202,12 +211,25 @@ export class GraphView {
       d.normalize().multiplyScalar(f);
       a.vel.add(d); b.vel.sub(d);
     }
+    const centroid = new THREE.Vector3();
     for (const n of nodes) {
-      n.vel.add(n.pos.clone().multiplyScalar(-0.02));  // centering
+      n.vel.add(n.pos.clone().multiplyScalar(-0.04));  // gravity towards the centre
       n.vel.multiplyScalar(0.82);
       n.pos.add(n.vel.clone().multiplyScalar(this.alpha * Math.min(dt * 60, 2) * 0.12));
-      n.mesh.position.copy(n.pos);
+      centroid.add(n.pos);
     }
+    centroid.divideScalar(nodes.length);
+    let radius = 1;
+    for (const n of nodes) {
+      n.pos.sub(centroid);                              // keep the graph centred on the orbit target
+      n.mesh.position.copy(n.pos);
+      radius = Math.max(radius, n.pos.length());
+    }
+    // ease the camera out/in so every node stays in view
+    const want = Math.max(9, radius * 2.3 + 2);
+    const dir = this.camera.position.clone().normalize();
+    const dist = this.camera.position.length();
+    this.camera.position.copy(dir.multiplyScalar(dist + (want - dist) * 0.05));
     this.alpha *= 0.992;
   }
 
@@ -230,7 +252,7 @@ export class GraphView {
     for (const n of this.nodes.values()) n.mesh.rotation.y += 0.01;
 
     this.raycaster.setFromCamera(this.mouse, this.camera);
-    const hits = this.raycaster.intersectObjects([...this.nodes.values()].map((n) => n.mesh), false);
+    const hits = this.raycaster.intersectObjects([...this.nodes.values()].map((n) => n.hit), false);
     const id = hits[0]?.object.userData.id || null;
     if (id !== this.hovered) {
       if (this.hovered && this.nodes.get(this.hovered)) this.nodes.get(this.hovered).label.element.classList.remove('hover');
