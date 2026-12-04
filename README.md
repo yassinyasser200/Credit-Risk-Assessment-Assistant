@@ -36,6 +36,9 @@ knowledge_graph/  Neo4j connection, queries, seed script
 tests/            test_agent_loop.py, test_agent_orchestration.py, test_agent_routing.py, test_graph_tool.py
 docs/             teammates' READMEs and Neo4j screenshots
 ask.py            RAG-only demo (from the RAG role)
+app.py            web UI server (FastAPI)                                    <- Member 5
+ui/               UI: agent client, session state, input forms, components, static three.js frontend
+scripts/          start_ui.ps1: start Ollama + Neo4j, seed the graph, open the UI
 ```
 
 ## Setup (Windows PowerShell; use `source .venv/bin/activate` on macOS/Linux)
@@ -64,6 +67,20 @@ python -m knowledge_graph.seed_graph      # prints: Seeded 18 nodes and 24 relat
 
 ## Run
 
+### Web UI (recommended)
+
+```powershell
+python app.py              # open http://127.0.0.1:8501
+```
+
+Or start Ollama, Neo4j and the UI together: `.\scripts\start_ui.ps1 -Neo4jHome "<path to neo4j-community>"`.
+The UI calls `run_agent` only. It shows the model estimate, retrieved passages, graph facts, limitations and
+the iteration summary in separate sections. It renders a form for missing fields, has a scenario comparison
+view, a 3D policy-graph view (three.js) and session export. See [docs/ui_README.md](docs/ui_README.md) and
+[docs/ui_test_script.md](docs/ui_test_script.md).
+
+### CLI
+
 ```powershell
 python -m agent.graph
 ```
@@ -84,7 +101,7 @@ If an ML field is missing, the agent asks for it; your next message resumes the 
 pytest -v
 ```
 
-All tests use a fake LLM, so they need neither Ollama nor Neo4j. `test_live_neo4j` runs only when `NEO4J_URI` is set.
+`tests/test_ui_smoke.py` covers the web UI (success and failure paths). All tests use a fake LLM, so they need neither Ollama nor Neo4j. `test_live_neo4j` runs only when `NEO4J_URI` is set.
 
 ## Agent contract
 
