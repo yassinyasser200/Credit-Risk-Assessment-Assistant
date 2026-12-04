@@ -210,7 +210,7 @@ main { position: relative; min-height: 0; overflow: hidden; }
 
 /* inspector */
 .inspector-body { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-.section { border-radius: 14px; border: 1px solid var(--line); background: rgba(13, 19, 38, .55); overflow: hidden; animation: msg-in .5s cubic-bezier(.2,.8,.2,1) both; }
+.section { flex-shrink: 0; border-radius: 14px; border: 1px solid var(--line); background: rgba(13, 19, 38, .55); overflow: hidden; animation: msg-in .5s cubic-bezier(.2,.8,.2,1) both; }
 .section-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .section-head .ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 13px; font-weight: 800; }
 .section-head h3 { font-size: 13px; }
