@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Credit Risk Assistant</title>
+  <meta name="description" content="Educational credit-risk assistant: a LangGraph agent coordinating an ML model, ChromaDB policy search and a Neo4j lending-policy graph." />
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/css/app.css" />
+  <script src="/static/vendor/gsap.min.js"></script>
+  <script type="importmap">
+    { "imports": {
+        "three": "/static/vendor/three/three.module.min.js",
+        "three/addons/": "/static/vendor/three/addons/",
+        "marked": "/static/vendor/marked.esm.js",
+        "dompurify": "/static/vendor/purify.es.mjs"
+    } }
+  </script>
+</head>
+<body>
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="bg-fallback" aria-hidden="true"></div>
+
+  <!-- ============================== Landing ============================== -->
+  <section id="landing" class="landing" aria-labelledby="landing-title">
+    <div class="landing-inner">
+      <p class="eyebrow">Project 4 · Agentic AI · Educational prototype</p>
+      <h1 id="landing-title">Credit Risk<br /><span class="grad">Assessment Assistant</span></h1>
+      <p class="lede">Ask in plain language. A LangGraph agent decides, in at most five cycles, whether to
+        run the <b class="t-ml">ML risk model</b>, search <b class="t-rag">lending documents</b> or query the
+        <b class="t-neo">lending-policy graph</b>, and shows you exactly what each tool returned.</p>
+
+      <div class="demo-notice" role="note" aria-label="Educational demo notice">
+        <div class="demo-notice-head">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2 1 21h22L12 2zm0 4.8L19.5 19h-15L12 6.8zM11 10v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg>
+          <strong>Educational demo — not a lender</strong>
+        </div>
+        <ul>
+          <li>This assistant <b>does not approve or reject loans</b> and makes no lending decision.</li>
+          <li>Risk outputs are <b>estimates</b> from a model trained on <b>simulated data</b>.</li>
+          <li>Products, conditions and policies in the graph are <b>fictional</b> demo data; articles are public education material.</li>
+          <li>Please <b>do not enter real personal or financial information</b>.</li>
+        </ul>
+        <label class="ack"><input type="checkbox" id="ack" /> I understand this is an educational demo, not a lending decision.</label>
+      </div>
+      <button id="enter" class="btn btn-primary btn-xl" disabled>Enter the assistant
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M13 5l7 7-7 7-1.4-1.4 4.6-4.6H4v-2h12.2l-4.6-4.6z"/></svg></button>
+      <div class="landing-legend" aria-hidden="true">
+        <span><i class="sw sw-ml"></i>ML model</span><span><i class="sw sw-rag"></i>ChromaDB</span><span><i class="sw sw-neo"></i>Neo4j</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== App shell ============================== -->
+  <div id="app" class="app" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <img src="/static/favicon.svg" width="28" height="28" alt="" />
+        <div><strong>Credit Risk Assistant</strong><span class="badge-demo">Educational demo</span></div>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Views">
+        <button role="tab" data-view="assistant" aria-selected="true">Assistant</button>
+        <button role="tab" data-view="scenario">Scenario Lab</button>
+        <button role="tab" data-view="graph">Policy Graph</button>
+        <button role="tab" data-view="insights">Insights</button>
+        <button role="tab" data-view="system">System</button>
+        <span class="tab-ink" aria-hidden="true"></span>
+      </nav>
+      <div class="top-right">
+        <div class="status-lights" id="status-lights" title="Service status"></div>
+        <div class="menu">
+          <button class="btn btn-ghost btn-sm" id="session-menu-btn" aria-haspopup="true" aria-expanded="false">Session ▾</button>
+          <div class="menu-pop" id="session-menu" hidden>
+            <button data-act="new">New conversation</button>
+            <button data-act="md">Export report (.md)</button>
+            <button data-act="json">Export report (.json)</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- ---------------- Assistant ---------------- -->
+      <section class="view" id="view-assistant" data-view="assistant">
+        <div class="assistant-grid">
+          <div class="panel chat-panel">
+            <div class="panel-head">
+              <h2>Conversation</h2>
+              <span class="state-pill" id="state-pill" title="Conversation state kept by the UI and passed back to run_agent">state: new</span>
+            </div>
+            <div class="chat-log" id="chat-log" aria-live="polite"></div>
+            <div class="examples" id="examples" aria-label="Example questions"></div>
+            <form class="composer" id="composer" novalidate>
+              <textarea id="message" rows="2" maxlength="2000" placeholder="Ask about credit risk, lending documents or loan policies…" aria-label="Your question"></textarea>
+              <div class="composer-row">
+                <button type="button" class="btn btn-ghost btn-sm" id="open-applicant">＋ Applicant form</button>
+                <span class="composer-hint" id="composer-hint">Enter to send · Shift+Enter for a new line</span>
+                <button type="submit" class="btn btn-primary" id="send">Send</button>
+              </div>
+              <p class="field-error" id="composer-error" role="alert"></p>
+            </form>
+          </div>
+
+          <aside class="panel inspector" aria-label="Evidence inspector">
+            <div class="panel-head">
+              <h2>Evidence inspector</h2>
+              <span class="muted small" id="inspector-turn">No reply selected</span>
+            </div>
+            <div class="inspector-body" id="inspector"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ---------------- Scenario Lab ---------------- -->
+      <section class="view" id="view-scenario" data-view="scenario" hidden>
+        <div class="scenario-grid">
+          <div class="panel">
+            <div class="panel-head"><h2>Baseline applicant</h2><span class="muted small">all 8 model inputs</span></div>
+            <form id="baseline-form" class="field-grid" novalidate></form>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2>Hypothetical changes</h2><span class="muted small">tick a field to change it</span></div>
+            <form id="changes-form" class="field-grid" novalidate></form>
+            <div class="scenario-actions">
+              <button class="btn btn-ghost btn-sm" id="fill-example" type="button">Fill example</button>
+              <button class="btn btn-primary" id="run-scenario" type="button">Compare through the agent</button>
+            </div>
+            <p class="field-error" id="scenario-error" role="alert"></p>
+          </div>
+        </div>
+        <div id="scenario-results" class="scenario-results"></div>
+      </section>
+
+      <!-- ---------------- Graph ---------------- -->
+      <section class="view" id="view-graph" data-view="graph" hidden>
+        <div class="graph-grid">
+          <div class="panel graph-stage-panel">
+            <div class="panel-head">
+              <h2>Lending-policy graph <span class="muted small">(facts returned by the agent's Neo4j tool)</span></h2>
+              <div class="row gap-s">
+                <button class="btn btn-ghost btn-sm" id="graph-clear">Clear</button>
+                <button class="btn btn-primary btn-sm" id="graph-ask">Ask the agent to map the graph</button>
+              </div>
+            </div>
+            <div class="graph-stage" id="graph-stage">
+              <div class="graph-empty" id="graph-empty">
+                <p><b>No graph facts yet.</b></p>
+                <p class="muted">Graph facts appear here only when the agent's <code>query_lending_graph</code> tool returns them.
+                  Ask a product or policy question in the Assistant, or use the button above.</p>
+              </div>
+            </div>
+            <div class="graph-legend" id="graph-legend"></div>
+          </div>
+          <aside class="panel graph-side">
+            <div class="panel-head"><h2>Details</h2><span class="muted small" id="graph-counts">0 nodes · 0 links</span></div>
+            <div id="graph-details" class="graph-details"><p class="muted">Click a node to see its relationships.</p></div>
+            <div class="callout callout-amber small">All graph products, conditions and policies are fictional demonstration data, not real lender rules.</div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ---------------- Insights ---------------- -->
+      <section class="view" id="view-insights" data-view="insights" hidden>
+        <div id="insights" class="insights"><p class="muted">Loading project insights…</p></div>
+      </section>
+
+      <!-- ---------------- System ---------------- -->
+      <section class="view" id="view-system" data-view="system" hidden>
+        <div id="system" class="system-view"></div>
+      </section>
+    </main>
+
+    <footer class="footer">Educational prototype · not a lending decision · estimates from simulated data · fictional demo graph</footer>
+  </div>
+
+  <!-- Applicant form dialog -->
+  <dialog id="applicant-dialog" class="dialog" aria-labelledby="applicant-title">
+    <form method="dialog" id="applicant-form" novalidate>
+      <div class="dialog-head">
+        <h3 id="applicant-title">Applicant details</h3>
+        <button class="icon-btn" value="cancel" aria-label="Close">✕</button>
+      </div>
+      <p class="muted small">All 8 model inputs. Values are sent to the agent as your own words; nothing is pre-filled or guessed.</p>
+      <label class="stack">Question for the agent (optional)
+        <input type="text" name="__question" maxlength="300" placeholder="e.g. How risky is this applicant and which lending principles apply?" />
+      </label>
+      <div class="field-grid" id="applicant-fields"></div>
+      <div class="dialog-foot">
+        <button type="button" class="btn btn-ghost" id="applicant-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" value="default" id="applicant-submit">Send to agent</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="assertive"></div>
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>
