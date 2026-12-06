@@ -32,16 +32,16 @@ flowchart TD
 ## Layout
 
 ```
-agent/            LangGraph agent: state, graph, prompts, routing, logging   <- Member 4
-tools/registry.py  tool registry: descriptions + result envelopes (also Member 4)
+agent/            LangGraph agent: state, graph, prompts, routing, logging   
+tools/registry.py  tool registry: descriptions + result envelopes 
 tools/            the three tools the agent calls
 ml/               notebook, dataset, saved model (credit_risk_model.joblib)
 rag/              config, ingest, corpus PDFs, chroma_store (already built)
 knowledge_graph/  Neo4j connection, queries, seed script
-tests/            test_agent_loop.py, test_agent_orchestration.py, test_agent_routing.py, test_graph_tool.py
+tests/            test_agent_loop.py, test_graph_tool.py, test_ml_tool.py, test_rag_tool.py
 docs/             teammates' READMEs and Neo4j screenshots
 ask.py            RAG-only demo (from the RAG role)
-app.py            web UI server (FastAPI)                                    <- Member 5
+app.py            web UI server (FastAPI)                                    
 ui/               UI: agent client, session state, input forms, components, static three.js frontend
 scripts/          start_ui.ps1: start Ollama + Neo4j, seed the graph, open the UI
 ```
