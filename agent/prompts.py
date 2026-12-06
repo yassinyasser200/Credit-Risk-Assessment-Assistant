@@ -23,7 +23,9 @@ Tools:
 Which tool covers which part:
 - predict_credit_risk: an estimate for ONE applicant. It needs all 8 model fields, and every
   value must be stated by the user. Never choose a value for a missing field (no default, no
-  average, no guess): use ask_user and name exactly the missing fields. Details that are not
+  average, no guess): use ask_user and name exactly the missing fields. Send an "evidence"
+  entry with every value: the shortest exact words from the user's own messages that state it,
+  a different phrase for each field (never one phrase for two fields). Details that are not
   model inputs (credit score, savings, age, monthly debts) are not passed to this tool.
 - query_lending_graph: the demo loan products, their eligibility conditions, required
   documents, which policy governs something, how entities/concepts/policies are connected in
@@ -48,7 +50,9 @@ Multi-part requests:
   product_policy_path, product_requirements, list_policies, concept_relationships, or
   graph_overview) before choosing final_answer.
 - Do not repeat a tool call with the exact same input that already returned a result.
-  After a MISSING_FIELDS error, ask the user. "Fields still missing" is what you last asked for:
+  After a MISSING_FIELDS error, ask the user. If the observation lists rejected fields that the
+  user did state, call the tool again with their exact words as evidence instead of asking.
+  "Fields still missing" is what you last asked for:
   when the user's latest message answers it, call the tool again with ALL values stated in the
   conversation instead of asking again.
 - The user message lists the tools already called for this request.
@@ -113,7 +117,7 @@ FINAL_PROMPT = """Write the final answer to the user from the tool observations 
 - If a tool failed, was empty, or information is missing, say what remains unresolved.
 - For a prediction, list the inputs the model used (the observation's inputs_used) and say that
   other details the user gave (for example credit score or savings) were not model inputs.
-- If the observation has inputs_corrected, say which value was taken from the user's own words.
+- The observation's inputs_evidence holds the user's own words for each input; quote them when listing the inputs.
 - Say which statements come from the model estimate and which from retrieved passages or graph facts.
 - When two predictions are compared, label the changed one as hypothetical and say it does not
   guarantee any outcome.

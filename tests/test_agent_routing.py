@@ -13,6 +13,13 @@ FEATURES = {
     "cb_person_cred_hist_length": 4, "person_home_ownership": "RENT",
     "loan_intent": "EDUCATION", "cb_person_default_on_file": "N",
 }
+# the user's own words for each field, as the decision LLM must send them
+EVIDENCE = {
+    "person_income": "earn 45000 a year", "person_emp_length": "employed 3 years",
+    "loan_amnt": "borrowing 12000", "loan_int_rate": "13.5%", "loan_intent": "for education",
+    "person_home_ownership": "I rent", "cb_person_cred_hist_length": "credit history is 4 years",
+    "cb_person_default_on_file": "never had a default",
+}
 
 
 class FakeDecider:
@@ -98,6 +105,26 @@ def test_graph_description_lists_every_intent():
         assert intent in desc
 
 
+def test_the_three_functions_are_langchain_tools():
+    from langchain_core.tools import StructuredTool
+    tools = reg.load_tools()
+    assert all(isinstance(t, StructuredTool) for t in tools.values())
+    assert {n: t.description for n, t in tools.items()} == reg.DESCRIPTIONS
+
+
+def test_tool_arguments_are_validated_by_the_schema():
+    from pydantic import ValidationError
+    tool = reg.load_tools()["search_lending_docs"]
+    for bad in ({}, {"wrong_key": 1}, {"query": "x", "extra": 1}):
+        with pytest.raises(ValidationError):
+            tool.invoke(bad)
+
+
+def test_ml_description_asks_for_evidence():
+    desc = reg.DESCRIPTIONS["predict_credit_risk"]
+    assert "evidence" in desc and "never reuse one phrase" in desc
+
+
 def test_ml_description_lists_every_required_field():
     from tools.ml_tool import CHOICE_FIELDS, NUMBER_FIELDS
     desc = reg.DESCRIPTIONS["predict_credit_risk"]
@@ -109,14 +136,14 @@ def test_graph_tool_without_database_gives_controlled_error(monkeypatch):
     for var in ("NEO4J_URI", "NEO4J_USER", "NEO4J_PASSWORD"):
         monkeypatch.delenv(var, raising=False)
     tool = reg.load_tools()["query_lending_graph"]
-    env = tool(intent="list_products")
+    env = tool.invoke({"intent": "list_products"})
     assert env["status"] == "error" and env["data"]["code"] in {"CONFIG_MISSING", "DATABASE_UNAVAILABLE"}
-    assert tool(intent="drop_everything")["data"]["code"] == "INVALID_INTENT"
+    assert tool.invoke({"intent": "drop_everything"})["data"]["code"] == "INVALID_INTENT"
 
 
 def test_rag_tool_empty_query_is_controlled_error():
     tool = reg.load_tools()["search_lending_docs"]
-    env = tool(query="  ")
+    env = tool.invoke({"query": "  "})
     if env["data"].get("code") == "TOOL_NOT_IMPLEMENTED":
         pytest.skip("RAG dependencies not installed")
     assert env["status"] == "error" and env["data"]["code"] == "SEARCH_FAILED"
@@ -133,8 +160,9 @@ def real_ml(monkeypatch):
     return tools
 
 
-def _ml_action(features):
-    return g.Action(action="tool_call", tool_name="predict_credit_risk", tool_input={"features": features})
+def _ml_action(features, evidence=EVIDENCE):
+    return g.Action(action="tool_call", tool_name="predict_credit_risk",
+                    tool_input={"features": features, "evidence": evidence})
 
 
 def test_graph_runs_real_ml_tool_then_stops(real_ml):
@@ -146,7 +174,7 @@ def test_graph_runs_real_ml_tool_then_stops(real_ml):
 
 
 def test_graph_reports_missing_ml_fields_then_asks(real_ml):
-    g.decider = FakeDecider([_ml_action({"person_income": 45000}),
+    g.decider = FakeDecider([_ml_action({"person_income": 45000}, {"person_income": "income 45000"}),
                              g.Action(action="ask_user", question="Please give the remaining fields.")])
     r = g.run_agent("estimate risk, income 45000")
     assert "loan_amnt" in r["missing_fields"] and len(r["missing_fields"]) == 7
@@ -167,6 +195,16 @@ def test_log_redacts_income_and_loan_amount(real_ml):
     logged = r["action_log"][0]["sanitized_input"]["features"]
     assert logged["person_income"] == "[redacted]" and logged["loan_amnt"] == "[redacted]"
     assert logged["loan_intent"] == "EDUCATION"
+
+
+def test_log_keeps_the_full_tool_output(real_ml):
+    g.decider = FakeDecider([_ml_action(FEATURES), g.Action(action="final_answer")])
+    r = g.run_agent(STATED)
+    rec = r["action_log"][0]
+    assert rec["tool_output"]["status"] == "ok" and "risk_label" in rec["tool_output"]["data"]
+    assert rec["tool_output"]["inputs_used"]["person_income"] == "[redacted]"
+    assert rec["tool_output"]["inputs_evidence"]["loan_amnt"] == "[redacted]"
+    assert rec["tool_output"]["inputs_used"]["loan_intent"] == "EDUCATION"
 
 
 # ---- observation compaction -------------------------------------------------
@@ -200,6 +238,17 @@ def test_route_after_tool_stops_at_the_cap():
     assert MAX_ITERATIONS == 5
     assert route_after_tool({"iteration_count": 4}) == "decision"
     assert route_after_tool({"iteration_count": 5}) == "finalize"
+
+
+def test_log_tool_output_is_not_cut_and_keeps_demo_names(tmp_path, monkeypatch):
+    import agent.logging as alog
+    monkeypatch.setattr(alog, "LOG_PATH", str(tmp_path / "log.jsonl"))
+    output = {"status": "ok", "data": {"entities": [{"id": "PROD_PERSONAL", "name": "Demo Personal Loan"}],
+                                       "text": "x" * 900}}
+    rec = alog.log_action({"run_id": "r1", "iteration_count": 1}, "tool_call", "query_lending_graph",
+                          {"intent": "list_products"}, "ok", "s" * 900, None, tool_output=output)
+    assert len(rec["output_summary"]) == 200
+    assert rec["tool_output"] == output           # complete, and fictional entity names stay readable
 
 
 def test_log_record_has_the_required_fields(tmp_path, monkeypatch):

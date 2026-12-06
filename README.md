@@ -15,12 +15,17 @@ One LangGraph agent (`agent/`) decides which of three tools to call, with a hard
 
 ```mermaid
 flowchart TD
-    U([User Request]) --> D[decision_node: Plan + Action LLM]
-    D -->|tool_call| T[tool_node: ML / ChromaDB / Neo4j]
-    D -->|ask_user| A[ask_node] --> E1([END: wait for user])
-    D -->|final_answer| F[finalize_node: Grounded Response]
-    T -->|iteration < 5| D
-    T -->|iteration >= 5| F
+    U([User Question]) --> D["Decision Node - LLM<br/>cycle 1: plan = which tools the request needs<br/>every cycle: choose the next action<br/>guard: re-decide if a planned tool is uncovered"]
+    D --> R{route_action}
+    R -- tool_call --> T["Tool Node<br/>ML inputs: evidence check<br/>then tool.invoke - LangChain tools"]
+    R -- ask_user --> A[Ask Node] --> E1([END: wait for user])
+    R -- final_answer --> F["Finalize Node - LLM<br/>grounded answer from tool results"]
+    T --- ML["predict_credit_risk - ML"]
+    T --- RAG["search_lending_docs - ChromaDB"]
+    T --- KG["query_lending_graph - Neo4j"]
+    T --> C{"iteration < 5?"}
+    C -- yes --> D
+    C -- no --> F
     F --> E2([END])
 ```
 
@@ -36,6 +41,9 @@ knowledge_graph/  Neo4j connection, queries, seed script
 tests/            test_agent_loop.py, test_agent_orchestration.py, test_agent_routing.py, test_graph_tool.py
 docs/             teammates' READMEs and Neo4j screenshots
 ask.py            RAG-only demo (from the RAG role)
+app.py            web UI server (FastAPI)                                    <- Member 5
+ui/               UI: agent client, session state, input forms, components, static three.js frontend
+scripts/          start_ui.ps1: start Ollama + Neo4j, seed the graph, open the UI
 ```
 
 ## Setup (Windows PowerShell; use `source .venv/bin/activate` on macOS/Linux)
@@ -64,6 +72,20 @@ python -m knowledge_graph.seed_graph      # prints: Seeded 18 nodes and 24 relat
 
 ## Run
 
+### Web UI (recommended)
+
+```powershell
+python app.py              # open http://127.0.0.1:8501
+```
+
+Or start Ollama, Neo4j and the UI together: `.\scripts\start_ui.ps1 -Neo4jHome "<path to neo4j-community>"`.
+The UI calls `run_agent` only. It shows the model estimate, retrieved passages, graph facts, limitations and
+the iteration summary in separate sections. It renders a form for missing fields, has a scenario comparison
+view, a 3D policy-graph view (three.js) and session export. See [docs/ui_README.md](docs/ui_README.md) and
+[docs/ui_test_script.md](docs/ui_test_script.md).
+
+### CLI
+
 ```powershell
 python -m agent.graph
 ```
@@ -84,7 +106,7 @@ If an ML field is missing, the agent asks for it; your next message resumes the 
 pytest -v
 ```
 
-All tests use a fake LLM, so they need neither Ollama nor Neo4j. `test_live_neo4j` runs only when `NEO4J_URI` is set.
+`tests/test_ui_smoke.py` covers the web UI (success and failure paths). All tests use a fake LLM, so they need neither Ollama nor Neo4j. `test_live_neo4j` runs only when `NEO4J_URI` is set.
 
 ## Agent contract
 
@@ -97,7 +119,8 @@ res2 = run_agent("answer", res["state"])      # resume after ask_user
 
 Every tool result reaches the agent as `{"tool", "status": "ok"|"no_result"|"error", "data", "warnings"}`.
 Errors carry `data.code` (for example `MISSING_FIELDS`, `DATABASE_UNAVAILABLE`, `SEARCH_FAILED`, `TOOL_FAILURE`).
-`tools/registry.py` translates each teammate's native return shape into this envelope.
+`tools/registry.py` translates each teammate's native return shape into this envelope and exposes
+each function as a LangChain `StructuredTool` that the tool node runs with `tool.invoke(args)`.
 
 ## Limitations
 

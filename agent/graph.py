@@ -10,12 +10,12 @@ load_dotenv()  # before the agent modules, so .env values reach them
 
 from langchain_ollama import ChatOllama
 from langgraph.graph import END, StateGraph
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from agent.logging import LOG_PATH, log_action as _log
 from agent.prompts import (_observations, build_decision_prompt, build_final_prompt,
                            build_plan_prompt, covered_tools)
-from agent.provenance import correct_default_flag, verify_ml_features
+from agent.provenance import verify_ml_features
 from agent.routing import MAX_ITERATIONS, route_action, route_after_tool
 from agent.state import AgentState
 from tools.registry import DESCRIPTIONS, clean_ml_features, load_tools
@@ -219,41 +219,46 @@ def _decision_extra(pa, **more):
 
 
 def _verify_ml_inputs(inp, state):
-    """Keep only ML inputs the user stated. Returns (tool input, removed names, corrections)."""
+    """Keep only ML inputs the user's own words back. Returns (tool input, rejected {field: reason})."""
     features = inp.get("features", inp)
     if not isinstance(features, dict):
-        return inp, [], {}
+        return inp, {}
+    evidence = inp.get("evidence") if isinstance(inp.get("evidence"), dict) else {}
+    if "features" not in inp:  # fields passed flat
+        features = {k: v for k, v in features.items() if k != "evidence"}
     user_text = " ".join(m["content"] for m in state["messages"] if m.get("role") == "user")
-    features, corrected = correct_default_flag(clean_ml_features(features), user_text)
-    kept, removed = verify_ml_features(features, user_text)
-    return {"features": kept}, removed, corrected
+    kept, kept_evidence, rejected = verify_ml_features(clean_ml_features(features), evidence, user_text)
+    return {"features": kept, "evidence": kept_evidence}, rejected
 
 
 def tool_node(state: AgentState):
     pa = state["pending_action"]
     name, inp = pa["tool_name"], pa["tool_input"]
-    call_inp, removed, corrected = (_verify_ml_inputs(inp, state)
-                                    if name == "predict_credit_risk" else (inp, [], {}))
+    call_inp, rejected = (_verify_ml_inputs(inp, state)
+                          if name == "predict_credit_risk" else (inp, {}))
     try:
-        result = TOOLS[name](**call_inp)
+        result = TOOLS[name].invoke(call_inp)
         if not isinstance(result, dict) or "status" not in result:
             result = {"tool": name, "status": "ok", "data": result, "warnings": []}
-    except TypeError:
+    except (TypeError, ValidationError):
         result = {"tool": name, "status": "error",
                   "data": {"code": "INVALID_INPUT"}, "warnings": []}
     except Exception:
         result = {"tool": name, "status": "error",
                   "data": {"code": "TOOL_FAILURE"}, "warnings": []}
 
-    if removed and result["status"] == "error" and isinstance(result.get("data"), dict):
-        result["data"]["unverified"] = removed
+    if rejected and result["status"] == "error" and isinstance(result.get("data"), dict):
+        result["data"]["unverified"] = list(rejected)
+        result["data"]["rejected"] = rejected
         result["data"]["message"] = (
-            f"These values were not stated by the user and were removed: {removed}. "
-            "Ask the user for them; never guess a value.")
+            "These values were rejected because the user's own words do not back them: "
+            + "; ".join(f"{field} ({why})" for field, why in rejected.items())
+            + ". If the user did state a value, call predict_credit_risk again with that field's exact "
+            "words as its evidence, a different phrase for each field. Otherwise ask the user for it. "
+            "Never guess a value.")
     elif name == "predict_credit_risk" and result["status"] == "ok":
-        result = {**result, "inputs_used": call_inp.get("features", {})}  # shown to the final step
-        if corrected:
-            result["inputs_corrected"] = corrected
+        result = {**result, "inputs_used": call_inp.get("features", {}),   # shown to the final step
+                  "inputs_evidence": call_inp.get("evidence", {})}
 
     missing = list(state["missing_fields"])
     if result["status"] == "error" and isinstance(result.get("data"), dict):
@@ -266,7 +271,8 @@ def tool_node(state: AgentState):
                   json.dumps(result.get("data"), ensure_ascii=False, default=str),
                   code if result["status"] == "error" else None,
                   extra=_decision_extra(pa, tool_label=TOOL_LABELS.get(name, name),
-                                        unverified_inputs=removed, corrected_inputs=corrected))
+                                        unverified_inputs=list(rejected)),
+                  tool_output=result)
     return {
         "tool_results": state["tool_results"] + [result],
         "action_log": state["action_log"] + [record],

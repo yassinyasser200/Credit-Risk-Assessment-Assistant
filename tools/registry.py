@@ -1,6 +1,8 @@
 """Tool registry for the LangGraph agent.
 
-Loads the three team tools and wraps each one so the graph always sees the same envelope:
+Loads the three team tools, turns each one into a LangChain tool (StructuredTool with an
+argument schema and the description the LLM reads) and wraps it so the graph always sees the
+same envelope:
 
     {"tool": str, "status": "ok" | "no_result" | "error", "data": ..., "warnings": [str]}
 
@@ -11,6 +13,9 @@ left untouched; the adapters below translate them.
 
 import importlib
 import re
+
+from langchain_core.tools import StructuredTool
+from pydantic import BaseModel, ConfigDict, Field
 
 TOOL_SOURCES = {
     "predict_credit_risk": ("tools.ml_tool", "predict_credit_risk"),
@@ -26,9 +31,13 @@ DESCRIPTIONS = {
         "loan_int_rate: number (percent), cb_person_cred_hist_length: number (years), "
         "person_home_ownership: RENT|OWN|MORTGAGE|OTHER, "
         "loan_intent: EDUCATION|MEDICAL|VENTURE|PERSONAL|DEBTCONSOLIDATION|HOMEIMPROVEMENT, "
-        "cb_person_default_on_file: Y|N}}. All 8 fields are required. "
+        "cb_person_default_on_file: Y|N}, \"evidence\": {<field>: \"<exact words copied from the user's message that state that value>\"}}. "
+        "All 8 fields are required. "
         "The model uses ONLY these 8 fields (credit score, savings, age and monthly debts are not inputs). "
-        "Only use values the user actually gave; never guess. If any are missing, use ask_user to request them."
+        "Only use values the user actually gave; never guess. evidence must hold, for EVERY field, the shortest exact "
+        "phrase from the user's own messages that states it (for example \"3 years employed\"). Give each field its own "
+        "phrase and never reuse one phrase for two fields; a field whose evidence is missing or not found in the user's "
+        "messages is rejected. If any value is missing, use ask_user to request it."
     ),
     "search_lending_docs": (
         "Semantic search over public lending articles (credit scores, debt-to-income ratio, "
@@ -130,17 +139,58 @@ def clean_ml_features(features):
     return cleaned
 
 
+class _Schema(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # a misspelled argument is an error, not silently dropped
+
+
+class PredictCreditRiskInput(_Schema):
+    features: dict = Field(description="The 8 applicant fields. Only values the user stated.")
+    evidence: dict[str, str] = Field(
+        default_factory=dict,
+        description="For every field, the shortest exact phrase from the user's messages that states it.")
+
+
+class SearchLendingDocsInput(_Schema):
+    query: str = Field(description="What to search the lending articles for.")
+    top_k: int = Field(default=4, description="How many passages to return.")
+
+
+class QueryLendingGraphInput(_Schema):
+    intent: str = Field(description="One of the graph intents listed in the tool description.")
+    parameters: dict = Field(default_factory=dict, description="Parameters the intent needs.")
+
+
+ARGS_SCHEMAS = {
+    "predict_credit_risk": PredictCreditRiskInput,
+    "search_lending_docs": SearchLendingDocsInput,
+    "query_lending_graph": QueryLendingGraphInput,
+}
+
+
 def _wrap(name, fn):
+    """Adapter from a teammate's native function to the common envelope."""
     if name == "predict_credit_risk":
-        def wrapped(features=None, **flat):
-            # accept {"features": {...}} (documented) or the fields passed flat
-            return normalize_result(name, fn(clean_ml_features(features if features is not None else flat)))
+        def wrapped(features, evidence=None):
+            # the agent checks `evidence` against the conversation before it calls the tool
+            # (it needs the messages); the model itself only receives the features
+            return normalize_result(name, fn(clean_ml_features(features)))
+    elif name == "search_lending_docs":
+        def wrapped(query, top_k=None):
+            return normalize_result(name, fn(query) if top_k is None else fn(query, top_k=top_k))
     else:
-        def wrapped(*args, **kwargs):
-            return normalize_result(name, fn(*args, **kwargs))
+        def wrapped(intent, parameters=None):
+            return normalize_result(name, fn(intent, parameters))
     wrapped.__name__ = name
-    wrapped.__doc__ = getattr(fn, "__doc__", None)
     return wrapped
+
+
+def make_tool(name, fn):
+    """Turn a function into the LangChain tool the agent calls with tool.invoke(args).
+
+    The description is what the decision LLM reads; the schema validates the arguments.
+    """
+    return StructuredTool.from_function(func=fn, name=name, description=DESCRIPTIONS[name],
+                                        args_schema=ARGS_SCHEMAS[name])
 
 
 def _not_implemented(name):
@@ -154,8 +204,8 @@ def load_tools():
     registry = {}
     for name, (module, attr) in TOOL_SOURCES.items():
         try:
-            registry[name] = _wrap(name, getattr(importlib.import_module(module), attr))
+            registry[name] = make_tool(name, _wrap(name, getattr(importlib.import_module(module), attr)))
         except (ImportError, AttributeError) as exc:
             print(f"[tool load] {name} not available: {type(exc).__name__}: {exc}")
-            registry[name] = _not_implemented(name)
+            registry[name] = make_tool(name, _not_implemented(name))
     return registry

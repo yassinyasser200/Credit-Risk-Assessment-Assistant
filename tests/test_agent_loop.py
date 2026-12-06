@@ -6,6 +6,7 @@ import pytest
 os.environ["AGENT_LOG"] = os.path.join(os.path.dirname(__file__), "agent_test_log.jsonl")
 
 import agent.graph as g
+import tools.registry as reg
 
 
 class FakeDecider:
@@ -35,8 +36,8 @@ def tool(name, **inp):
 @pytest.fixture(autouse=True)
 def patch_llm(monkeypatch):
     monkeypatch.setattr(g, "llm", FakeLLM())
-    monkeypatch.setattr(g, "TOOLS", {
-        "predict_credit_risk": lambda features: {
+    stubs = {
+        "predict_credit_risk": lambda features, evidence=None: {
             "tool": "predict_credit_risk", "status": "error",
             "data": {"code": "MISSING_FIELDS", "missing": ["income"]}, "warnings": []},
         "search_lending_docs": lambda query, top_k=4: {
@@ -45,7 +46,8 @@ def patch_llm(monkeypatch):
         "query_lending_graph": lambda intent, parameters=None: {
             "tool": "query_lending_graph", "status": "ok",
             "data": {"intent": intent}, "warnings": []},
-    })
+    }
+    monkeypatch.setattr(g, "TOOLS", {name: reg.make_tool(name, fn) for name, fn in stubs.items()})
 
 
 def run(decider, text="q"):
@@ -93,7 +95,7 @@ def test_missing_fields_from_tool_error():
 def test_tool_exception_is_controlled(monkeypatch):
     def boom(**kw):
         raise RuntimeError("down")
-    monkeypatch.setitem(g.TOOLS, "query_lending_graph", boom)
+    monkeypatch.setitem(g.TOOLS, "query_lending_graph", reg.make_tool("query_lending_graph", boom))
     r = run(FakeDecider([tool("query_lending_graph", intent="x"),
                          g.Action(action="final_answer")]))
     assert r["state"]["tool_results"][0]["status"] == "error"

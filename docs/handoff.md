@@ -33,7 +33,9 @@ The state is a TypedDict in `agent/state.py` with these fields:
 
 ## Tools
 
-Tools are registered in `tools/registry.py`. `TOOL_SOURCES` says where each function lives and `DESCRIPTIONS` is the text the LLM sees about it.
+Tools are registered in `tools/registry.py`. `TOOL_SOURCES` says where each function lives and `DESCRIPTIONS` is the text the LLM sees about it. Each function becomes a LangChain `StructuredTool` (`make_tool`) with an argument schema (`ARGS_SCHEMAS`), and `tool_node` runs it with `tool.invoke(args)`. A call with wrong or misspelled arguments raises a pydantic `ValidationError`, which the graph turns into an `INVALID_INPUT` result.
+
+**ML inputs and evidence.** The decision LLM must send `evidence` with every ML value: the exact words from the user's own messages that state it. `agent/provenance.py` checks that each quote occurs in the user's messages, that a number is inside its own quote, and that no two fields share a quote. A field that fails is removed and reported in `data.rejected` (field and reason), and the agent either calls the tool again with the right quote or asks the user. The accepted quotes come back as `inputs_evidence` next to `inputs_used`.
 
 The three tools return different shapes, so the registry converts every result to the same one before the graph sees it:
 
@@ -43,7 +45,7 @@ The three tools return different shapes, so the registry converts every result t
 
 `status` is `ok`, `no_result` or `error`. When it is an error, `data` has a `code` and a `message`. If ML fields are missing, `data` also has a `missing` list. The codes I use are `MISSING_FIELDS`, `INVALID_INPUT`, `SEARCH_FAILED`, `TOOL_FAILURE` and `TOOL_NOT_IMPLEMENTED`. The Neo4j tool adds its own, like `INVALID_INTENT`, `CONFIG_MISSING` and `DATABASE_UNAVAILABLE`.
 
-To add a fourth tool, put it in `TOOL_SOURCES` and `DESCRIPTIONS`, and also add its name to the `tool_name` list in the `Action` model in `agent/graph.py`. The model can't pick a name that isn't in that list.
+To add a fourth tool, put it in `TOOL_SOURCES`, `DESCRIPTIONS` and `ARGS_SCHEMAS`, and also add its name to the `tool_name` list in the `Action` model in `agent/graph.py`. The model can't pick a name that isn't in that list.
 
 ## Log
 
@@ -57,6 +59,7 @@ Each action writes one JSON line to `logs/agent_log.jsonl`. The fields are:
 - `sanitized_input`: the tool input, with private values replaced by `[redacted]`
 - `status`: `ok`, `no_result` or `error`
 - `output_summary`: the first 200 characters of the output
+- `tool_output` (on `tool_call`): the complete result the tool returned, with income, loan amount and credentials replaced by `[redacted]`
 - `error_code`: for example `MISSING_FIELDS`, `TOOL_FAILURE`, `MALFORMED_ACTION`, `LLM_UNAVAILABLE`, or null
 
 These keys get redacted: `name`, `id`, `email`, `phone`, `password`, `api_key`, `token`, `person_income` and `loan_amnt`. I don't log any of the model's reasoning, only what it chose to do.
