@@ -4,7 +4,7 @@ Covers the definition of done in the task pack:
 * a new user can submit a question and see the agent response          (happy path)
 * conversation state is retained across a clarification turn           (resume)
 * missing fields are displayed explicitly and never guessed             (clarification)
-* prediction, RAG evidence, graph facts and disclaimer are separate     (view contract)
+* prediction, RAG evidence and graph facts are separate sections      (view contract)
 * source information comes from tool metadata only                     (no invented citations)
 * a service failure is a recoverable message, not a crash              (failure paths)
 * the UI never calls the ML / RAG / graph tools directly               (static check)
@@ -114,9 +114,9 @@ def new_session(client):
 
 def test_index_page_and_config_load(client):
     page = client.get("/")
-    assert page.status_code == 200 and "Educational demo" in page.text and "not a lender" in page.text
+    assert page.status_code == 200 and 'id="enter"' in page.text and 'id="session-menu"' in page.text
     cfg = client.get("/api/config").json()
-    assert len(cfg["fields"]) == 8 and "not a lender" in cfg["disclaimer"]
+    assert len(cfg["fields"]) == 8 and cfg["max_cycles"] == 5
 
 
 def test_user_question_returns_agent_response_with_separate_sections(client):
@@ -132,7 +132,7 @@ def test_user_question_returns_agent_response_with_separate_sections(client):
     assert body["prediction"][0]["default_probability"] == 0.151
     assert body["rag_evidence"][0]["matches"][0]["page_label"] == 1
     assert body["graph_facts"][0]["facts"] == ["Demo Personal Loan (fictional) requires document Last 3 payslips"]
-    assert any("not a lender" in l for l in body["limitations"])
+    assert body["limitations"] == []  # nothing to note: all tools answered, no input corrected
     assert [r["cycle"] for r in body["iteration_summary"]] == [1, 2, 3, 4]
     assert body["tool_mode"] == "ml+rag+neo4j"
 
@@ -295,7 +295,7 @@ def test_session_report_export(client):
     client.post("/api/chat", json={"session_id": sid, "message": "What documents does the personal loan require?"})
     md = client.get(f"/api/session/{sid}/report?format=md")
     assert md.status_code == 200 and "attachment" in md.headers["content-disposition"]
-    assert "Last 3 payslips" in md.text and "not a lender" in md.text
+    assert "Last 3 payslips" in md.text and "# Credit Risk Assessment Assistant - session report" in md.text
     js = client.get(f"/api/session/{sid}/report?format=json").json()
     assert js["turns"][0]["user"]["text"].startswith("What documents")
 

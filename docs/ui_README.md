@@ -1,11 +1,9 @@
 # User interface and input validation (Member 5)
 
 A web UI for the Credit Risk Assessment Assistant. It collects valid input, calls the LangGraph
-agent, and shows grounded results. The model estimate, retrieved policy passages, graph facts and
-limitations each have their own section. The background and the policy-graph view use three.js.
-
-> Educational prototype. The UI says on the landing screen, in the chat and on every reply that the
-> assistant **is not a lender and does not approve or reject loans**.
+agent, and shows grounded results. The model estimate, retrieved policy passages and graph facts
+each have their own section, plus notes on the reply when there is something to note (a corrected
+input, an unavailable service, the cycle limit). The background and the policy-graph view use three.js.
 
 ## Files I own
 
@@ -64,7 +62,7 @@ the next turn. It reads:
 Each chat response is the display contract from `ui/components.build_view`:
 `{ok, kind: answer|question|error, response, sent_message, missing_fields, missing_field_schema,
 prediction[], rag_evidence[], graph_facts[], tool_errors[], limitations[], iteration_summary[],
-cycles, tool_mode, run_id, service_alerts[], disclaimer, session}`.
+cycles, tool_mode, run_id, service_alerts[], degraded, session}`.
 
 ### Form values are sent as the user's own words
 
@@ -144,6 +142,6 @@ Raw exception text is never shown, only fixed messages from `ui/components.ERROR
 
 - **How does the UI call LangGraph?** `app.py` → `ui/agent_client.call_agent` → `agent.graph.run_agent(text, saved_state)`, in a worker thread. It never imports the tools.
 - **How is state kept during a clarification?** `ui/session_state.SessionStore` keeps the exact `result["state"]` for each session and passes a deep copy back on the next call. The clarification form posts to `/api/chat/fields`, which uses the same session. A failed call does not overwrite the saved state.
-- **How do we stop users thinking a loan was approved?** There is an acknowledgement gate on the landing screen, a demo notice in the chat and a disclaimer on every reply. The estimate is labelled *"Model estimate · not a decision"* and worded as *"Lower/Higher estimated risk"*. The gauge uses the neutral ML colour, not green or red. The footer repeats the notice.
-- **How are passages and graph facts kept apart from the prediction?** They are separate, colour-coded sections (violet ML, cyan ChromaDB, green Neo4j, amber limitations), each labelled with its tool name. Sources and pages are the Chroma metadata as returned.
+- **How do we stop users thinking a loan was approved?** The estimate is worded as *"Lower/Higher estimated risk"* with its probability, never as approved or rejected, and the gauge uses the neutral ML colour, not green or red.
+- **How are passages and graph facts kept apart from the prediction?** They are separate, colour-coded sections (violet ML, cyan ChromaDB, green Neo4j), each labelled with its tool name. Sources and pages are the Chroma metadata as returned.
 - **What if Neo4j or the LLM is unavailable?** See the table above: the user gets a recoverable alert, the page does not go blank, and the conversation is kept.

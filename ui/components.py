@@ -5,7 +5,7 @@ The view keeps four kinds of content in *separate* sections so a user cannot con
 * ``prediction``      - the ML model estimate (predict_credit_risk)
 * ``rag_evidence``    - retrieved policy passages (search_lending_docs / ChromaDB)
 * ``graph_facts``     - lending-policy graph facts (query_lending_graph / Neo4j)
-* ``limitations``     - disclaimer and agent limitations
+* ``limitations``     - notes about this reply (corrected inputs, unavailable services, cycle cap)
 
 Every source, page, fact and entity shown comes from the tool output inside
 ``result["state"]["tool_results"]``. Nothing is added that the tools did not return.
@@ -20,10 +20,6 @@ import os
 from datetime import datetime, timezone
 
 from ui.input_forms import FIELD_SPECS, field_schema
-
-DISCLAIMER = ("Educational demo only. This assistant is not a lender and does not approve or "
-              "reject loans. Model outputs are estimates from simulated data; policy and product "
-              "information comes from public articles and a fictional demo graph.")
 
 TOOL_LABELS = {
     "predict_credit_risk": {"key": "ml", "title": "ML model", "service": "Model file"},
@@ -206,20 +202,11 @@ def build_view(result: dict, *, sent_message: str | None = None) -> dict:
     missing = list(result.get("missing_fields") or [])
     response = result.get("response") or ""
 
-    limitations = [DISCLAIMER]
+    limitations = []
     for p in predictions:
-        if p.get("note"):
-            limitations.append(p["note"])
         if p["inputs_corrected"]:
             limitations.append("A model input was corrected to match the user's own words: "
                                + "; ".join(f"{k}: {v}" for k, v in p["inputs_corrected"].items()))
-    if len(predictions) > 1:
-        limitations.append("Comparing estimates: the changed scenario is hypothetical and does not "
-                           "guarantee any outcome.")
-    for g in graph:
-        for w in g["warnings"]:
-            if w not in limitations:
-                limitations.append(w)
     if any(r.get("capped") for r in action_log if isinstance(r, dict)):
         limitations.append("The agent reached its 5-cycle limit; some parts may be unresolved.")
     for e in errors:
@@ -255,7 +242,6 @@ def build_view(result: dict, *, sent_message: str | None = None) -> dict:
         "run_id": (action_log[0].get("run_id") if action_log else state.get("run_id")),
         "service_alerts": alerts,
         "degraded": bool(alerts),
-        "disclaimer": DISCLAIMER,
     }
 
 
@@ -269,14 +255,13 @@ def error_view(code: str, message: str, *, service: str = "agent", sent_message:
         "missing_fields": [],
         "missing_field_schema": [],
         "prediction": [], "rag_evidence": [], "graph_facts": [], "tool_errors": [],
-        "limitations": [DISCLAIMER],
+        "limitations": [],
         "iteration_summary": [],
         "cycles": 0,
         "tool_mode": "none",
         "run_id": None,
         "service_alerts": [{"service": service, "service_name": SERVICE_NAMES.get(service, service),
                             "code": code, "message": message, "recoverable": True}],
-        "disclaimer": DISCLAIMER,
     }
 
 
@@ -304,8 +289,6 @@ def _md_view(view: dict) -> list[str]:
         out.append(f"- Default probability (estimate): `{p.get('default_probability')}`")
         if p.get("inputs_used"):
             out.append("- Inputs used: " + ", ".join(f"{i['field']}={i['value']}" for i in p["inputs_used"]))
-        if p.get("note"):
-            out.append(f"- Note: {p['note']}")
     for r in view.get("rag_evidence") or []:
         out.append(f"\n#### Retrieved policy passages (ChromaDB) - query: \"{r.get('query')}\"")
         for m in r.get("matches") or []:
@@ -332,8 +315,6 @@ def _md_view(view: dict) -> list[str]:
 def session_report_markdown(session_summary: dict, turns: list, scenarios: list) -> str:
     lines = [
         "# Credit Risk Assessment Assistant - session report",
-        "",
-        f"> {DISCLAIMER}",
         "",
         f"- Session: `{session_summary.get('session_id')}`",
         f"- Started: {_fmt_time(session_summary.get('created_at'))}",

@@ -36,6 +36,24 @@ const S = {
 
 let scene, graph;
 
+// Entrance animation that can never leave content hidden: explicit end values, inline styles
+// cleared afterwards (so CSS such as :disabled and the top bar's stacking order apply again), and
+// a timer that jumps to the end if requestAnimationFrame is paused (background tab, hidden window).
+const ANIM_CLEAR = 'transform,translate,rotate,scale,opacity';
+function animIn(targets, fromVars, toVars) {
+  if (!gsap || reducedMotion) return null;
+  const tw = gsap.fromTo(targets, fromVars, { ...toVars, clearProps: ANIM_CLEAR });
+  setTimeout(() => { if (tw.progress() < 1) tw.progress(1); }, (tw.delay() + tw.totalDuration()) * 1000 + 400);
+  return tw;
+}
+
+// CSS entrance animation for a newly added chat message (see .msg.fresh in app.css)
+function fresh(el, ms = 700) {
+  el.classList.add('fresh');
+  setTimeout(() => el.classList.remove('fresh'), ms);
+  return el;
+}
+
 // --------------------------------------------------------------------------- API
 async function api(path, { method = 'GET', body } = {}) {
   let res;
@@ -74,13 +92,9 @@ async function boot() {
   scene = new AgentScene($('#bg'), { reducedMotion });
   if (!scene.ok) document.body.classList.add('no-webgl');
 
-  const ack = $('#ack'), enter = $('#enter');
-  ack.addEventListener('change', () => { enter.disabled = !ack.checked; });
-  enter.addEventListener('click', enterApp);
+  $('#enter').addEventListener('click', enterApp, { once: true });
 
-  if (gsap && !reducedMotion) {
-    gsap.from('.landing-inner > *', { y: 24, opacity: 0, duration: 0.9, stagger: 0.09, ease: 'power3.out', delay: 0.15 });
-  }
+  animIn('.landing-inner > *', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.9, stagger: 0.09, ease: 'power3.out', delay: 0.15 });
 
   try {
     S.config = await api('/api/config');
@@ -97,16 +111,17 @@ async function enterApp() {
   const landing = $('#landing');
   const app = $('#app');
   if (gsap && !reducedMotion) {
-    await gsap.to(landing, { opacity: 0, scale: 1.06, duration: 0.7, ease: 'power2.in' });
+    // never wait on the animation alone: a background tab pauses requestAnimationFrame
+    const fade = gsap.to(landing, { opacity: 0, scale: 1.06, duration: 0.7, ease: 'power2.in' });
+    await Promise.race([fade, new Promise((r) => setTimeout(r, 900))]);
+    fade.kill();
   }
   landing.hidden = true;
   app.hidden = false;
   scene.warpIn();
   moveInk();
-  if (gsap && !reducedMotion) {
-    gsap.from('.topbar', { y: -40, opacity: 0, duration: 0.8, ease: 'power3.out', delay: 0.5 });
-    gsap.from('#view-assistant .panel', { y: 40, opacity: 0, duration: 0.9, stagger: 0.12, ease: 'power3.out', delay: 0.7 });
-  }
+  animIn('.topbar', { y: -40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: 'power3.out', delay: 0.5 });
+  animIn('#view-assistant .panel', { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.9, stagger: 0.12, ease: 'power3.out', delay: 0.7 });
   $('#message').focus();
 }
 
@@ -134,14 +149,13 @@ async function restoreSession() {
 
 // --------------------------------------------------------------------------- shell
 function wireApp() {
-  // landing message inside the chat (requirement: clearly labelled educational demo)
+  // welcome message inside the chat
   const sys = document.createElement('div');
   sys.className = 'msg system';
-  sys.innerHTML = `<div class="msg-meta"><span class="kind question">Educational demo</span></div>
-    <div class="msg-body"><p><b>This assistant is not a lender and does not make approval decisions.</b>
-    It estimates a credit-risk category with a model trained on simulated data, retrieves lending guidance from public
-    articles, and queries a fictional lending-policy graph. Every reply shows which tools ran and what they returned.</p></div>`;
-  $('#chat-log').prepend(sys);
+  sys.innerHTML = `<div class="msg-meta"><span class="kind answer">Welcome</span></div>
+    <div class="msg-body"><p>Ask about an applicant's credit risk, lending documents or loan policies. The agent picks the
+    ML model, the document search or the policy graph, and every reply shows which tools ran and what they returned.</p></div>`;
+  $('#chat-log').prepend(fresh(sys));
 
   $$('.tabs button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
   window.addEventListener('resize', moveInk);
@@ -209,7 +223,9 @@ function wireApp() {
   $('#graph-ask').addEventListener('click', askGraphOverview);
   $('#graph-clear').addEventListener('click', () => { graph?.clear(); S.graphFacts = { entities: [], relationships: [] }; updateGraphChrome(); });
 
-  renderInspector(null);
+  // a restored conversation (page reload) keeps its last reply selected in the inspector
+  if (S.turns.length) selectTurn(S.turns.length - 1);
+  else renderInspector(null);
 }
 
 function autoGrow() {
@@ -228,25 +244,20 @@ function moveInk() {
 
 function switchView(name) {
   if (name === S.view) return;
-  const from = $(`#view-${S.view}`), to = $(`#view-${name}`);
+  const to = $(`#view-${name}`);
   $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === name)));
   const prev = S.view;
   S.view = name;
   moveInk();
   scene.goTo(name);
   if (prev === 'graph') graph?.stop();
-  const show = () => {
-    from.hidden = true;
-    to.hidden = false;
-    if (gsap && !reducedMotion) {
-      gsap.fromTo(to.children, { y: 26, opacity: 0, rotateX: 6 }, { y: 0, opacity: 1, rotateX: 0, duration: 0.6, stagger: 0.07, ease: 'power3.out' });
-    }
-    if (name === 'graph') enterGraph();
-    if (name === 'insights') loadInsights();
-    if (name === 'system') renderSystem();
-  };
-  if (gsap && !reducedMotion) gsap.to(from, { opacity: 0, y: -14, duration: 0.25, ease: 'power2.in', onComplete: () => { gsap.set(from, { opacity: 1, y: 0 }); show(); } });
-  else show();
+  // swap at once (an exit animation that had to finish first could leave the old view showing,
+  // or race with a second quick tab click), then animate the new view in
+  $$('main > .view').forEach((v) => { v.hidden = v !== to; });
+  animIn(to.children, { y: 26, opacity: 0, rotateX: 6 }, { y: 0, opacity: 1, rotateX: 0, duration: 0.6, stagger: 0.07, ease: 'power3.out' });
+  if (name === 'graph') enterGraph();
+  if (name === 'insights') loadInsights();
+  if (name === 'system') renderSystem();
 }
 
 // --------------------------------------------------------------------------- forms
@@ -358,7 +369,7 @@ function addUserBubble(entry) {
   const el = document.createElement('div');
   el.className = 'msg user';
   el.textContent = entry.text;
-  $('#chat-log').appendChild(el);
+  $('#chat-log').appendChild(fresh(el));
   scrollChat();
   return el;
 }
@@ -368,7 +379,7 @@ function addThinking() {
   el.className = 'msg assistant';
   el.innerHTML = `<div class="thinking"><span class="orb" aria-hidden="true"></span>
     <div><b>The agent is working…</b><div class="muted small">Planning, then up to ${S.config?.max_cycles || 5} decision cycles across the ML model, ChromaDB and Neo4j. <span data-secs>0s</span></div></div></div>`;
-  $('#chat-log').appendChild(el);
+  $('#chat-log').appendChild(fresh(el));
   const t0 = Date.now();
   const timer = setInterval(() => {
     if (!el.isConnected) return clearInterval(timer);
@@ -384,7 +395,7 @@ function addNetworkError(err, retry) {
   el.innerHTML = `<div class="msg-meta"><span class="kind error">Recoverable error</span></div>
     <div class="msg-body">${escapeHtml(err.message)}</div><div class="retry-row"><button class="btn btn-sm">Retry</button></div>`;
   el.querySelector('button').addEventListener('click', () => { el.remove(); retry(); });
-  $('#chat-log').appendChild(el);
+  $('#chat-log').appendChild(fresh(el));
   scrollChat();
 }
 
@@ -429,7 +440,7 @@ function addTurn(userEntry, view, { userMsg = null, animate = true, elapsed = nu
   }
   if (kind === 'question' && view.missing_field_schema?.length) el.appendChild(clarifyCard(view));
   el.addEventListener('click', (e) => { if (!e.target.closest('.clarify, details, button, a')) selectTurn(id); });
-  $('#chat-log').appendChild(el);
+  $('#chat-log').appendChild(fresh(el));
   scrollChat();
   selectTurn(id);
   collectGraph(view);
@@ -497,7 +508,7 @@ function exportReport(fmt) {
 
 // --------------------------------------------------------------------------- inspector
 function section(cls, icon, title, src, body, delay = 0) {
-  return `<section class="section ${cls}" style="animation-delay:${delay}ms"><div class="section-head"><span class="ico">${icon}</span><h3>${title}</h3><span class="src">${src}</span></div><div class="section-body">${body}</div></section>`;
+  return `<section class="section fresh ${cls}" style="animation-delay:${delay}ms"><div class="section-head"><span class="ico">${icon}</span><h3>${title}</h3><span class="src">${src}</span></div><div class="section-body">${body}</div></section>`;
 }
 
 function gaugeSvg(p, id) {
@@ -515,8 +526,10 @@ function gaugeSvg(p, id) {
 function animateGauges(root) {
   $$('.gauge-arc', root).forEach((arc) => {
     const target = Number(arc.dataset.target);
-    if (gsap && !reducedMotion) gsap.to(arc, { strokeDashoffset: target, duration: 1.4, ease: 'power3.out', delay: 0.2 });
-    else arc.setAttribute('stroke-dashoffset', target);
+    if (gsap && !reducedMotion) {
+      const tw = gsap.to(arc, { strokeDashoffset: target, duration: 1.4, ease: 'power3.out', delay: 0.2 });
+      setTimeout(() => { if (tw.progress() < 1) tw.progress(1); }, 2000);
+    } else arc.setAttribute('stroke-dashoffset', target);
   });
 }
 
@@ -531,10 +544,10 @@ function predictionBody(p, idx) {
   const inputs = (p.inputs_used || []).map((i) => `<tr><td>${escapeHtml(i.label)} <code>${i.field}</code></td><td>${escapeHtml(i.value)}</td></tr>`).join('');
   const corrected = Object.entries(p.inputs_corrected || {}).map(([k, v]) => `<li><code>${escapeHtml(k)}</code>: ${escapeHtml(v)}</li>`).join('');
   return `<div class="gauge-wrap">${gaugeSvg(p.default_probability, `p${idx}-${Math.random().toString(36).slice(2, 7)}`)}
-      <div><div class="estimate-label">Model estimate · not a decision</div>
+      <div><div class="estimate-label">Model estimate</div>
       <div class="risk-label">${riskText(p.risk_label)}</div>
       <div class="muted small">Category <code>${escapeHtml(p.risk_label)}</code> · probability <code>${escapeHtml(p.default_probability)}</code></div>
-      ${p.note ? `<div class="not-decision">${escapeHtml(p.note)}</div>` : ''}</div></div>
+</div></div>
     ${inputs ? `<table class="kv"><tbody>${inputs}</tbody></table><p class="muted small" style="margin:6px 0 0">Only these 8 inputs reach the model; other details (credit score, savings, age) are not model inputs.</p>` : ''}
     ${corrected ? `<p class="small" style="margin:8px 0 0">Inputs corrected from your own words:</p><ul class="lim-list">${corrected}</ul>` : ''}`;
 }
@@ -557,7 +570,6 @@ function graphBody(g) {
   return `<div class="query-line">Intent <code>${escapeHtml(g.intent)}</code>${params ? ` · <code>${escapeHtml(params)}</code>` : ''}</div>
     ${facts || (g.entities.length ? '' : '<p class="muted">No matching graph entities.</p>')}
     ${ents ? `<div class="entities">${ents}</div>` : ''}
-    ${g.warnings.map((w) => `<p class="not-decision">${escapeHtml(w)}</p>`).join('')}
     ${g.entities.length ? '<button class="btn btn-ghost btn-sm" data-open-graph style="margin-top:10px">View in 3D graph →</button>' : ''}`;
 }
 
@@ -575,7 +587,7 @@ function renderInspector(view, id = null) {
   if (!view) {
     $('#inspector-turn').textContent = 'No reply selected';
     body.innerHTML = `<div class="inspector-empty"><div class="big">◇</div><p><b>Evidence appears here.</b></p>
-      <p class="muted small">Each reply is split into the model estimate, retrieved policy passages, graph facts, limitations and the agent's iteration summary, so estimates are never confused with retrieved facts.</p></div>`;
+      <p class="muted small">Each reply is split into the model estimate, retrieved policy passages, graph facts and the agent's iteration summary, so estimates are never confused with retrieved facts.</p></div>`;
     return;
   }
   $('#inspector-turn').textContent = `Reply ${id + 1}${view.run_id ? ` · run ${view.run_id}` : ''}${view.tool_mode ? ` · tools: ${view.tool_mode}` : ''}`;
@@ -598,9 +610,12 @@ function renderInspector(view, id = null) {
     parts.push(section('s-err', '!', 'Tool errors', 'tool output', `<ul class="lim-list">${view.tool_errors.map((e) =>
       `<li><b>${escapeHtml(e.tool_title)}</b> <code>${escapeHtml(e.code)}</code> — ${escapeHtml(e.message)}${e.detail ? `<br><span class="muted">${escapeHtml(e.detail)}</span>` : ''}${e.missing.length ? `<br><span class="muted">Missing: ${e.missing.map(escapeHtml).join(', ')}</span>` : ''}</li>`).join('')}</ul>`, next()));
   }
-  parts.push(section('s-lim', '!', 'Limitations & disclaimer', 'responsible use', `<ul class="lim-list">${(view.limitations || []).map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`, next()));
+  if (view.limitations?.length) {
+    parts.push(section('s-lim', 'i', 'Notes on this reply', 'agent', `<ul class="lim-list">${view.limitations.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`, next()));
+  }
   parts.push(section('s-iter', '↻', `Iteration summary · ${view.cycles || 0}/${S.config?.max_cycles || 5} cycles`, 'action log', iterBody(view.iteration_summary || []), next()));
   body.innerHTML = parts.join('');
+  setTimeout(() => $$('.section.fresh', body).forEach((s) => s.classList.remove('fresh')), d + 800);
   body.scrollTop = 0;
   animateGauges(body);
   $$('[data-expand]', body).forEach((b) => b.addEventListener('click', () => {
@@ -683,8 +698,7 @@ function renderComparison(data) {
   const delta = (pb != null && ps != null) ? (ps - pb) * 100 : null;
   const rows = data.changed_fields.map((d) => `<tr><td>${escapeHtml(d.label)} <code>${d.field}</code></td><td>${escapeHtml(d.baseline)}</td><td class="changed">${escapeHtml(d.scenario)}</td></tr>`).join('');
   el.innerHTML = `<div class="panel-head" style="padding:0 0 12px;border:0"><h2>Scenario comparison</h2><span class="muted small">${new Date().toLocaleTimeString()}</span></div>
-    <div class="delta-row">${delta != null ? `<div><div class="estimate-label">Change in estimated default probability</div><div class="delta">${delta >= 0 ? '+' : ''}${delta.toFixed(1)} pp</div></div>` : ''}
-      <p class="not-decision" style="max-width:520px">The hypothetical scenario is an estimate only. It does not guarantee any outcome and is not a lending decision.</p></div>
+    ${delta != null ? `<div class="delta-row"><div><div class="estimate-label">Change in estimated default probability</div><div class="delta">${delta >= 0 ? '+' : ''}${delta.toFixed(1)} pp</div></div></div>` : ''}
     <div class="compare-cols">${col('Baseline', data.baseline, false)}${col('Scenario', data.scenario, true)}</div>
     <h3 style="margin:16px 0 6px">Changed fields (auditable)</h3>
     <table class="diff-table"><thead><tr><th>Field</th><th>Baseline</th><th>Scenario</th></tr></thead><tbody>${rows}</tbody></table>
@@ -844,8 +858,7 @@ async function loadInsights() {
     <div class="panel span-4"><div class="panel-head"><h2>Policy graph schema (Neo4j)</h2><span class="muted small">${escapeHtml(gs.source || '')}</span></div><div class="panel-pad small">
       ${gs.error ? escapeHtml(gs.error) : `<p><b>${gs.node_total}</b> nodes · <b>${gs.edge_total}</b> relationships</p>
       <table class="kv"><tbody>${gs.labels.map((l) => `<tr><td><span class="sw" style="background:${(LABEL_STYLE[l.label] || {}).css}"></span>${escapeHtml(l.label)}</td><td>${l.count}</td></tr>`).join('')}
-      ${gs.relationships.map((r) => `<tr><td><code>${escapeHtml(r.type)}</code></td><td>${r.count}</td></tr>`).join('')}</tbody></table>
-      <p class="not-decision">${escapeHtml(gs.note)}</p>`}</div></div>`;
+      ${gs.relationships.map((r) => `<tr><td><code>${escapeHtml(r.type)}</code></td><td>${r.count}</td></tr>`).join('')}</tbody></table>`}</div></div>`;
   if (!ds.error) {
     hbar($('#c-intent'), ds.by_intent, { note: 'Default rate by loan purpose' });
     hbar($('#c-home'), ds.by_home_ownership, { note: 'Default rate by home ownership' });
@@ -856,7 +869,7 @@ async function loadInsights() {
     { key: 'baseline', name: mc.baseline_name, color: '#0ea5c6' },
     { key: 'xgboost', name: 'XGBoost', color: '#8b5cf6' },
   ]);
-  if (gsap && !reducedMotion) gsap.from('#insights .panel', { y: 30, opacity: 0, duration: 0.6, stagger: 0.05, ease: 'power3.out' });
+  animIn('#insights .panel', { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, stagger: 0.05, ease: 'power3.out' });
 
   function cols() {
     return [{ key: 'group', label: 'Group' }, { key: 'default_rate', label: 'Default rate', fmt: pct }, { key: 'count', label: 'Loans', fmt: (v) => v.toLocaleString() }];
@@ -875,7 +888,7 @@ function archSvg() {
     ${box(420, 80, 190, 90, 'LangGraph agent', 'plan → decide → tool / ask / final', '#c7d2fe')}
     ${box(680, 10, 280, 56, 'predict_credit_risk', 'XGBoost · ml/credit_risk_model.joblib', '#8b5cf6')}
     ${box(680, 97, 280, 56, 'search_lending_docs', 'ChromaDB · 8 public lending PDFs', '#0ea5c6')}
-    ${box(680, 184, 280, 56, 'query_lending_graph', 'Neo4j · fictional products & policies', '#10b981')}
+    ${box(680, 184, 280, 56, 'query_lending_graph', 'Neo4j · lending products & policies', '#10b981')}
     ${arrow(160, 125, 213, 125)}${arrow(365, 125, 418, 125, 'run_agent')}
     ${arrow(610, 105, 678, 40)}${arrow(610, 125, 678, 125)}${arrow(610, 145, 678, 210)}
     <text x="515" y="196" text-anchor="middle" font-size="10.5" fill="#a7b0d6">max 5 decision cycles · structured action log</text></svg>`;

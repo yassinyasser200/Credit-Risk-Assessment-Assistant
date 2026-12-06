@@ -6,13 +6,13 @@ The manual part below runs against the real agent. Start the UI with `python app
 `.\scripts\start_ui.ps1`) and open http://127.0.0.1:8501. Tick a box when the expected result is
 seen.
 
-## A. Landing and responsible use
+## A. Landing
 
 | # | Step | Expected |
 |---|---|---|
-| A1 | Open the page. | The 3D scene loads and the landing screen says **"Educational demo — not a lender"**. The *Enter* button is disabled. |
-| A2 | Tick the acknowledgement, click *Enter the assistant*. | The camera moves in and the Assistant view opens. The first chat message is the educational-demo notice. |
-| A3 | Look at the header and footer. | An *Educational demo* badge is shown, and the footer repeats that this is not a lending decision. |
+| A1 | Open the page. | The 3D scene loads and the landing screen shows the title and the *Enter the assistant* button. |
+| A2 | Click *Enter the assistant*. | The camera moves in and the Assistant view opens with a welcome message. |
+| A3 | Click *Session ▾*. | The menu opens above the panels (New conversation, Export .md, Export .json). |
 
 ## B. Happy path (one tool each)
 
@@ -59,14 +59,14 @@ seen.
 
 | # | Step | Expected |
 |---|---|---|
-| G1 | Session ▾ → *Export report (.md)* | A Markdown file downloads with the disclaimer, every turn, the evidence sections, iteration tables and any scenario comparisons. |
+| G1 | Session ▾ → *Export report (.md)* | A Markdown file downloads with every turn, the evidence sections, iteration tables and any scenario comparisons. |
 | G2 | Session ▾ → *New conversation* | The chat clears and the state pill resets to *new conversation*. |
 
 ## Two-minute demo script
 
-1. Landing: point out the disclaimer and the acknowledgement gate (not a lender).
+1. Landing: enter the assistant; point out the three tools in the legend.
 2. B1 (graph), then B2 (documents): the evidence sections are kept apart and the sources come from tool metadata.
 3. C1 → C4: the agent asks for exact fields, and the answer keeps the first-turn values (state retained).
-4. Scenario Lab: an auditable baseline vs hypothetical comparison, labelled as not guaranteed.
+4. Scenario Lab: an auditable baseline vs hypothetical comparison.
 5. Policy Graph: map the fictional graph in 3D through the agent.
 6. System view: service lights, then stop Neo4j and show F1's recoverable message.

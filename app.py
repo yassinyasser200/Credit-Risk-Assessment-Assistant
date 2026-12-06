@@ -30,7 +30,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 
 from ui import health, insights  # noqa: E402
 from ui.agent_client import AgentUnavailable, call_agent  # noqa: E402
-from ui.components import (DISCLAIMER, build_view, error_view,  # noqa: E402
+from ui.components import (build_view, error_view,  # noqa: E402
                            session_report_markdown)
 from ui.input_forms import (FIELD_ORDER, changed_fields, compose_applicant_message,  # noqa: E402
                             compose_field_message, field_schema, validate_fields,
@@ -142,7 +142,6 @@ def favicon():
 @app.get("/api/config")
 def config():
     return {
-        "disclaimer": DISCLAIMER,
         "max_cycles": MAX_CYCLES,
         "fields": field_schema(),
         "field_order": FIELD_ORDER,
@@ -293,7 +292,7 @@ def report(session_id: str, format: str = "md"):
     if session is None:
         return JSONResponse({"ok": False, "message": "Session not found."}, status_code=404)
     if format == "json":
-        payload = {"disclaimer": DISCLAIMER, "session": session.summary(),
+        payload = {"session": session.summary(),
                    "turns": session.turns, "scenarios": session.scenarios}
         return JSONResponse(payload, headers={
             "Content-Disposition": f'attachment; filename="credit-risk-session-{session_id[:8]}.json"'})

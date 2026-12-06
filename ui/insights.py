@@ -116,7 +116,6 @@ def graph_schema() -> dict:
         "relationships": [{"type": k, "count": v} for k, v in rel_counts.items()],
         "node_total": sum(len(v) for v in NODES.values()),
         "edge_total": len(EDGES),
-        "note": "Fictional demonstration data, not real lender rules.",
     }
 
 
