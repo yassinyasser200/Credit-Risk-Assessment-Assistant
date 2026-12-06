@@ -1,0 +1,150 @@
+{
+  "id": "failure",
+  "purpose": "Controlled failure: Neo4j unreachable -> DATABASE_UNAVAILABLE envelope -> safe answer, no crash.",
+  "recorded_at": "2026-12-04T22:55:46+00:00",
+  "model": "qwen3:8b",
+  "passed": true,
+  "known_limitation": false,
+  "checks": [
+    {
+      "check": "turn 1 used ['query_lending_graph']",
+      "ok": true
+    },
+    {
+      "check": "turn 1 within 5 cycles",
+      "ok": true
+    },
+    {
+      "check": "tool returned DATABASE_UNAVAILABLE",
+      "ok": true
+    },
+    {
+      "check": "agent still produced an answer",
+      "ok": true
+    }
+  ],
+  "turns": [
+    {
+      "user": "What documents does the demo personal loan require?",
+      "response": "The requested information about the documents required for the demo personal loan could not be retrieved. The tool \"query_lending_graph\" encountered an error with the message: \"Cannot reach Neo4j. Is it running, and are the credentials right?\" This indicates a database connectivity issue. No data was retrieved, and the question remains unresolved.",
+      "iteration_count": 5,
+      "tools_used": [
+        "query_lending_graph"
+      ],
+      "tool_mode": "neo4j",
+      "missing_fields": [],
+      "seconds": 64.6,
+      "cycles": [
+        {
+          "iteration": 1,
+          "selected_action": "tool_call",
+          "tool_name": "query_lending_graph",
+          "tool_label": "neo4j",
+          "sanitized_input": {
+            "intent": "documents_for_product",
+            "parameters": {
+              "product_id": "PROD_PERSONAL"
+            }
+          },
+          "status": "error",
+          "error_code": "DATABASE_UNAVAILABLE",
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"code\": \"DATABASE_UNAVAILABLE\", \"message\": \"Cannot reach Neo4j. Is it running, and are the credentials right?\"}"
+        },
+        {
+          "iteration": 2,
+          "selected_action": "tool_call",
+          "tool_name": "query_lending_graph",
+          "tool_label": "neo4j",
+          "sanitized_input": {
+            "intent": "documents_for_product",
+            "parameters": {
+              "product_id": "PROD_PERSONAL"
+            }
+          },
+          "status": "error",
+          "error_code": "DATABASE_UNAVAILABLE",
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"code\": \"DATABASE_UNAVAILABLE\", \"message\": \"Cannot reach Neo4j. Is it running, and are the credentials right?\"}"
+        },
+        {
+          "iteration": 3,
+          "selected_action": "tool_call",
+          "tool_name": "query_lending_graph",
+          "tool_label": "neo4j",
+          "sanitized_input": {
+            "intent": "documents_for_product",
+            "parameters": {
+              "product_id": "PROD_PERSONAL"
+            }
+          },
+          "status": "error",
+          "error_code": "DATABASE_UNAVAILABLE",
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"code\": \"DATABASE_UNAVAILABLE\", \"message\": \"Cannot reach Neo4j. Is it running, and are the credentials right?\"}"
+        },
+        {
+          "iteration": 4,
+          "selected_action": "tool_call",
+          "tool_name": "query_lending_graph",
+          "tool_label": "neo4j",
+          "sanitized_input": {
+            "intent": "documents_for_product",
+            "parameters": {
+              "product_id": "PROD_PERSONAL"
+            }
+          },
+          "status": "error",
+          "error_code": "DATABASE_UNAVAILABLE",
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": true,
+          "output_summary": "{\"code\": \"DATABASE_UNAVAILABLE\", \"message\": \"Cannot reach Neo4j. Is it running, and are the credentials right?\"}"
+        },
+        {
+          "iteration": 5,
+          "selected_action": "tool_call",
+          "tool_name": "query_lending_graph",
+          "tool_label": "neo4j",
+          "sanitized_input": {
+            "intent": "documents_for_product",
+            "parameters": {
+              "product_id": "PROD_PERSONAL"
+            }
+          },
+          "status": "error",
+          "error_code": "DATABASE_UNAVAILABLE",
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"code\": \"DATABASE_UNAVAILABLE\", \"message\": \"Cannot reach Neo4j. Is it running, and are the credentials right?\"}"
+        },
+        {
+          "iteration": 5,
+          "selected_action": "final_answer",
+          "tool_name": null,
+          "sanitized_input": {},
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": false,
+          "tool_mode": "neo4j",
+          "output_summary": "The requested information about the documents required for the demo personal loan could not be retrieved. The tool \"query_lending_graph\" encountered an error with the message: \"Cannot reach Neo4j. Is "
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "id": "graph_only",
+  "purpose": "Dynamic tool selection: a product-requirements question goes to Neo4j only.",
+  "recorded_at": "2026-12-04T22:53:33+00:00",
+  "model": "qwen3:8b",
+  "passed": true,
+  "known_limitation": false,
+  "checks": [
+    {
+      "check": "turn 1 used ['query_lending_graph']",
+      "ok": true
+    },
+    {
+      "check": "turn 1 within 5 cycles",
+      "ok": true
+    }
+  ],
+  "turns": [
+    {
+      "user": "What documents does the demo personal loan require?",
+      "response": "The Demo Personal Loan (fictional) requires the following documents:\n\n1. **6 months of bank statements** - Statements from the applicant's main account (document type: DOC_BANK_STATEMENTS).\n2. **National ID copy** - Valid government-issued identity document (document type: DOC_NATIONAL_ID).\n3. **Last 3 payslips** - Proof of income from the employer (document type: DOC_PAYSLIPS).\n\nThese facts are retrieved from the demonstration graph, which contains fictional data. The product \"Demo Personal Loan (fictional)\" is an unsecured personal loan with a term of 6-60 months. \n\nNote: The data provided is for demonstration purposes only and does not reflect real lender rules.",
+      "iteration_count": 2,
+      "tools_used": [
+        "query_lending_graph"
+      ],
+      "tool_mode": "neo4j",
+      "missing_fields": [],
+      "seconds": 9.3,
+      "cycles": [
+        {
+          "iteration": 1,
+          "selected_action": "tool_call",
+          "tool_name": "query_lending_graph",
+          "tool_label": "neo4j",
+          "sanitized_input": {
+            "intent": "documents_for_product",
+            "parameters": {
+              "product_id": "PROD_PERSONAL"
+            }
+          },
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"intent\": \"documents_for_product\", \"parameters\": {\"product_id\": \"PROD_PERSONAL\"}, \"entities\": [{\"label\": \"LoanProduct\", \"seed\": \"demo_v1\", \"name\": \"Demo Personal Loan (fictional)\", \"description\": \"Un"
+        },
+        {
+          "iteration": 2,
+          "selected_action": "final_answer",
+          "tool_name": null,
+          "sanitized_input": {},
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "query_lending_graph"
+          ],
+          "guard_override": false,
+          "tool_mode": "neo4j",
+          "output_summary": "The Demo Personal Loan (fictional) requires the following documents:\n\n1. **6 months of bank statements** - Statements from the applicant's main account (document type: DOC_BANK_STATEMENTS).\n2. **Natio"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "model": "qwen3:8b",
+  "recorded_at": "2026-12-04T22:55:46+00:00",
+  "scenarios": [
+    {
+      "id": "graph_only",
+      "purpose": "Dynamic tool selection: a product-requirements question goes to Neo4j only.",
+      "passed": true,
+      "known_limitation": false,
+      "turns": [
+        {
+          "tool_mode": "neo4j",
+          "tools_used": [
+            "query_lending_graph"
+          ],
+          "iteration_count": 2,
+          "seconds": 9.3
+        }
+      ],
+      "error_codes": []
+    },
+    {
+      "id": "rag_only",
+      "purpose": "Dynamic tool selection: a general lending concept goes to ChromaDB only.",
+      "passed": true,
+      "known_limitation": false,
+      "turns": [
+        {
+          "tool_mode": "rag",
+          "tools_used": [
+            "search_lending_docs"
+          ],
+          "iteration_count": 2,
+          "seconds": 9.2
+        }
+      ],
+      "error_codes": []
+    },
+    {
+      "id": "multi_tool_ml_graph",
+      "purpose": "Dynamic tool selection across cycles: one request needs the ML estimate AND graph facts.",
+      "passed": true,
+      "known_limitation": false,
+      "turns": [
+        {
+          "tool_mode": "ml+neo4j",
+          "tools_used": [
+            "predict_credit_risk",
+            "query_lending_graph"
+          ],
+          "iteration_count": 3,
+          "seconds": 14.3
+        }
+      ],
+      "error_codes": []
+    },
+    {
+      "id": "multi_tool",
+      "purpose": "Known limitation (reported to M4): graph + documents in one request; the planner may skip RAG.",
+      "passed": false,
+      "known_limitation": true,
+      "turns": [
+        {
+          "tool_mode": "neo4j",
+          "tools_used": [
+            "query_lending_graph"
+          ],
+          "iteration_count": 2,
+          "seconds": 14.3
+        }
+      ],
+      "error_codes": []
+    },
+    {
+      "id": "ml_estimate",
+      "purpose": "ML tool with all 8 fields stated by the user (fictional applicant).",
+      "passed": true,
+      "known_limitation": false,
+      "turns": [
+        {
+          "tool_mode": "ml",
+          "tools_used": [
+            "predict_credit_risk"
+          ],
+          "iteration_count": 2,
+          "seconds": 12.5
+        }
+      ],
+      "error_codes": []
+    },
+    {
+      "id": "clarification",
+      "purpose": "Controlled clarification: missing ML fields -> ask_user, then the next turn resumes the same state.",
+      "passed": true,
+      "known_limitation": false,
+      "turns": [
+        {
+          "tool_mode": "ml",
+          "tools_used": [
+            "predict_credit_risk"
+          ],
+          "iteration_count": 2,
+          "seconds": 6.3
+        },
+        {
+          "tool_mode": "ml",
+          "tools_used": [
+            "predict_credit_risk"
+          ],
+          "iteration_count": 2,
+          "seconds": 11.6
+        }
+      ],
+      "error_codes": [
+        "MISSING_FIELDS"
+      ]
+    },
+    {
+      "id": "failure",
+      "purpose": "Controlled failure: Neo4j unreachable -> DATABASE_UNAVAILABLE envelope -> safe answer, no crash.",
+      "passed": true,
+      "known_limitation": false,
+      "turns": [
+        {
+          "tool_mode": "neo4j",
+          "tools_used": [
+            "query_lending_graph"
+          ],
+          "iteration_count": 5,
+          "seconds": 64.6
+        }
+      ],
+      "error_codes": [
+        "DATABASE_UNAVAILABLE"
+      ]
+    }
+  ]
+}

@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 logs/
 tests/agent_test_log.jsonl
+.ipynb_checkpoints/
+*.joblib.bak

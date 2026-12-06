@@ -1,0 +1,9 @@
+# Optional: only needed to re-run ml/credit_risk_model.ipynb and recreate
+# ml/credit_risk_model.joblib (python scripts/build_artifacts.py --ml).
+# Install on top of the runtime dependencies:
+#     pip install -r requirements.txt -r requirements-notebook.txt
+matplotlib>=3.8
+seaborn>=0.13
+nbconvert>=7.16
+nbclient>=0.10
+ipykernel>=6.29

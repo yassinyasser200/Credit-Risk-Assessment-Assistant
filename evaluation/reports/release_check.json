@@ -1,0 +1,137 @@
+{
+  "ready": true,
+  "counts": {
+    "pass": 18,
+    "warn": 0,
+    "fail": 0,
+    "skip": 0
+  },
+  "checks": [
+    {
+      "name": "python_version",
+      "category": "python",
+      "status": "pass",
+      "detail": "Python 3.13.17",
+      "fix": ""
+    },
+    {
+      "name": "packages_installed",
+      "category": "packages",
+      "status": "pass",
+      "detail": "all 20 pinned packages installed",
+      "fix": ""
+    },
+    {
+      "name": "env_file",
+      "category": "config",
+      "status": "pass",
+      "detail": ".env present (values not shown)",
+      "fix": ""
+    },
+    {
+      "name": "required_env",
+      "category": "config",
+      "status": "pass",
+      "detail": "set: NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, OLLAMA_MODEL",
+      "fix": ""
+    },
+    {
+      "name": "env_example_complete",
+      "category": "config",
+      "status": "pass",
+      "detail": "every variable the code reads is documented in .env.example",
+      "fix": ""
+    },
+    {
+      "name": "gitignore",
+      "category": "repo",
+      "status": "pass",
+      "detail": ".env, .venv/ and logs/ are git-ignored",
+      "fix": ""
+    },
+    {
+      "name": "no_secrets_tracked",
+      "category": "repo",
+      "status": "pass",
+      "detail": "109 tracked files, no .env or credential values",
+      "fix": ""
+    },
+    {
+      "name": "ml_model",
+      "category": "artifacts",
+      "status": "pass",
+      "detail": "credit_risk_model.joblib loads; sample estimate -> low_risk",
+      "fix": ""
+    },
+    {
+      "name": "chroma_store",
+      "category": "artifacts",
+      "status": "pass",
+      "detail": "collection lending_docs: 140 chunks",
+      "fix": ""
+    },
+    {
+      "name": "rag_corpus",
+      "category": "artifacts",
+      "status": "pass",
+      "detail": "8 registered PDFs present",
+      "fix": ""
+    },
+    {
+      "name": "ml_dataset",
+      "category": "artifacts",
+      "status": "pass",
+      "detail": "ml/credit_risk_dataset.csv present",
+      "fix": ""
+    },
+    {
+      "name": "agent_import",
+      "category": "agent",
+      "status": "pass",
+      "detail": "agent.graph compiles the LangGraph",
+      "fix": ""
+    },
+    {
+      "name": "architecture_matches_code",
+      "category": "agent",
+      "status": "pass",
+      "detail": "docs/architecture.svg matches the compiled graph and tool registry",
+      "fix": ""
+    },
+    {
+      "name": "ollama",
+      "category": "services",
+      "status": "pass",
+      "detail": "reachable at http://localhost:11434",
+      "fix": ""
+    },
+    {
+      "name": "ollama_model:qwen3:8b",
+      "category": "services",
+      "status": "pass",
+      "detail": "OLLAMA_MODEL=qwen3:8b pulled",
+      "fix": ""
+    },
+    {
+      "name": "ollama_model:nomic-embed-text",
+      "category": "services",
+      "status": "pass",
+      "detail": "OLLAMA_EMBED_MODEL=nomic-embed-text pulled",
+      "fix": ""
+    },
+    {
+      "name": "neo4j",
+      "category": "services",
+      "status": "pass",
+      "detail": "connected to bolt://localhost:7687",
+      "fix": ""
+    },
+    {
+      "name": "neo4j_seed",
+      "category": "services",
+      "status": "pass",
+      "detail": "18 nodes / 24 relationships tagged demo_v1",
+      "fix": ""
+    }
+  ]
+}

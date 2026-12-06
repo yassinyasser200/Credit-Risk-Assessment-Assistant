@@ -1,0 +1,64 @@
+{
+  "id": "rag_only",
+  "purpose": "Dynamic tool selection: a general lending concept goes to ChromaDB only.",
+  "recorded_at": "2026-12-04T22:53:42+00:00",
+  "model": "qwen3:8b",
+  "passed": true,
+  "known_limitation": false,
+  "checks": [
+    {
+      "check": "turn 1 used ['search_lending_docs']",
+      "ok": true
+    },
+    {
+      "check": "turn 1 within 5 cycles",
+      "ok": true
+    }
+  ],
+  "turns": [
+    {
+      "user": "Why does the debt-to-income ratio matter to lenders?",
+      "response": "The debt-to-income ratio (DTI) matters to lenders because it is a key indicator of a borrower's ability to manage monthly payments and repay borrowed money. Lenders use DTI to assess creditworthiness by comparing total monthly debt payments to gross monthly income. A lower DTI ratio generally indicates a better ability to manage financial obligations, making borrowers more attractive to lenders. This information is derived from the Consumer Financial Protection Bureau (CFPB) document.",
+      "iteration_count": 2,
+      "tools_used": [
+        "search_lending_docs"
+      ],
+      "tool_mode": "rag",
+      "missing_fields": [],
+      "seconds": 9.2,
+      "cycles": [
+        {
+          "iteration": 1,
+          "selected_action": "tool_call",
+          "tool_name": "search_lending_docs",
+          "tool_label": "rag",
+          "sanitized_input": {
+            "query": "why debt-to-income ratio matters",
+            "top_k": 4
+          },
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "search_lending_docs"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"query\": \"why debt-to-income ratio matters\", \"matches\": [{\"text\": \"LAST REVIEWED: NOV 09, 2026\\nWhat is a debt-to-income ratio?\\nYour debt-to-income ratio (DTI) is all your monthly debt payments\\ndiv"
+        },
+        {
+          "iteration": 2,
+          "selected_action": "final_answer",
+          "tool_name": null,
+          "sanitized_input": {},
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "search_lending_docs"
+          ],
+          "guard_override": false,
+          "tool_mode": "rag",
+          "output_summary": "The debt-to-income ratio (DTI) matters to lenders because it is a key indicator of a borrower's ability to manage monthly payments and repay borrowed money. Lenders use DTI to assess creditworthiness "
+        }
+      ]
+    }
+  ]
+}

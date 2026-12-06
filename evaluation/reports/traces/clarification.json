@@ -1,0 +1,141 @@
+{
+  "id": "clarification",
+  "purpose": "Controlled clarification: missing ML fields -> ask_user, then the next turn resumes the same state.",
+  "recorded_at": "2026-12-04T22:54:41+00:00",
+  "model": "qwen3:8b",
+  "passed": true,
+  "known_limitation": false,
+  "checks": [
+    {
+      "check": "turn 1 used no tool",
+      "ok": true
+    },
+    {
+      "check": "turn 1 within 5 cycles",
+      "ok": true
+    },
+    {
+      "check": "turn 2 used ['predict_credit_risk']",
+      "ok": true
+    },
+    {
+      "check": "turn 2 within 5 cycles",
+      "ok": true
+    },
+    {
+      "check": "turn 1 ended with ask_user",
+      "ok": true
+    },
+    {
+      "check": "turn 2 resumed with no missing fields",
+      "ok": true
+    }
+  ],
+  "turns": [
+    {
+      "user": "Estimate my risk: income 45000, loan 12000, I rent.",
+      "response": "Please provide the following missing information: years employed, loan interest rate, credit history length, loan intent, and whether you have a default on file.",
+      "iteration_count": 2,
+      "tools_used": [
+        "predict_credit_risk"
+      ],
+      "tool_mode": "ml",
+      "missing_fields": [
+        "person_emp_length",
+        "loan_int_rate",
+        "cb_person_cred_hist_length",
+        "loan_intent",
+        "cb_person_default_on_file"
+      ],
+      "seconds": 6.3,
+      "cycles": [
+        {
+          "iteration": 1,
+          "selected_action": "tool_call",
+          "tool_name": "predict_credit_risk",
+          "tool_label": "ml",
+          "sanitized_input": {
+            "features": {
+              "person_income": "[redacted]",
+              "loan_amnt": "[redacted]",
+              "person_home_ownership": "RENT"
+            }
+          },
+          "status": "error",
+          "error_code": "MISSING_FIELDS",
+          "planned_tools": [
+            "predict_credit_risk"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"code\": \"MISSING_FIELDS\", \"message\": \"missing fields - ask the user for them\", \"missing\": [\"person_emp_length\", \"loan_int_rate\", \"cb_person_cred_hist_length\", \"loan_intent\", \"cb_person_default_on_fil"
+        },
+        {
+          "iteration": 2,
+          "selected_action": "ask_user",
+          "tool_name": null,
+          "sanitized_input": {},
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "predict_credit_risk"
+          ],
+          "guard_override": false,
+          "tool_mode": "ml",
+          "output_summary": "Please provide the following missing information: years employed, loan interest rate, credit history length, loan intent, and whether you have a default on file."
+        }
+      ]
+    },
+    {
+      "user": "I have been employed for 3 years, the interest rate is 13.5%, I have 4 years of credit history, the loan is for education and I have no previous default on file.",
+      "response": "Based on the provided information, your risk estimate is labeled as **low_risk** with a **default probability of 0.151**. This estimate is based on the following inputs:  \n- Income: $45,000  \n- Employment length: 3 years  \n- Loan amount: $12,000  \n- Interest rate: 13.5%  \n- Credit history length: 4 years  \n- Home ownership: Rent  \n- Loan intent: Education  \n- Default on file: No  \n\nThe note indicates that this is an **educational estimate from simulated data**, and it is **not a lending decision**. No additional information was retrieved from external sources.",
+      "iteration_count": 2,
+      "tools_used": [
+        "predict_credit_risk"
+      ],
+      "tool_mode": "ml",
+      "missing_fields": [],
+      "seconds": 11.6,
+      "cycles": [
+        {
+          "iteration": 1,
+          "selected_action": "tool_call",
+          "tool_name": "predict_credit_risk",
+          "tool_label": "ml",
+          "sanitized_input": {
+            "features": {
+              "person_income": "[redacted]",
+              "person_emp_length": 3,
+              "loan_amnt": "[redacted]",
+              "loan_int_rate": 13.5,
+              "cb_person_cred_hist_length": 4,
+              "person_home_ownership": "RENT",
+              "loan_intent": "EDUCATION",
+              "cb_person_default_on_file": "N"
+            }
+          },
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "predict_credit_risk"
+          ],
+          "guard_override": false,
+          "output_summary": "{\"risk_label\": \"low_risk\", \"default_probability\": 0.151, \"note\": \"Educational estimate from simulated data, not a lending decision.\"}"
+        },
+        {
+          "iteration": 2,
+          "selected_action": "final_answer",
+          "tool_name": null,
+          "sanitized_input": {},
+          "status": "ok",
+          "error_code": null,
+          "planned_tools": [
+            "predict_credit_risk"
+          ],
+          "guard_override": false,
+          "tool_mode": "ml",
+          "output_summary": "Based on the provided information, your risk estimate is labeled as **low_risk** with a **default probability of 0.151**. This estimate is based on the following inputs:  \n- Income: $45,000  \n- Employ"
+        }
+      ]
+    }
+  ]
+}

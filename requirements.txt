@@ -1,37 +1,42 @@
-# Python 3.10+
-# ML tool (pinned: the saved model only loads reliably with these versions)
+# Credit Risk Assessment Assistant - runtime dependencies
+# Python 3.10 - 3.13 (release-tested on Python 3.13, Windows 11, 2026-12-05)
+#
+# Every top-level package is pinned to the version that passed the clean-clone test
+# (docs/clean_clone_test_report.md). requirements-lock.txt freezes the full dependency
+# tree of that same environment if you need a byte-for-byte reproduction:
+#     pip install -r requirements-lock.txt
+# Optional extras live in separate files:
+#     requirements-notebook.txt  re-run the ML notebook (retrain the model)
+
+# --- ML tool (Member 1) ------------------------------------------------------
+# scikit-learn and xgboost MUST match the versions that saved ml/credit_risk_model.joblib.
 scikit-learn==1.9.1
 xgboost==3.2.0
-pandas>=2.2
-numpy>=1.26
-joblib>=1.4
+pandas==3.1.2
+numpy==2.5.5
+joblib==1.6.0
 
-# LangGraph agent
-langgraph>=1.0
-langchain-core>=0.3
-langchain-ollama>=0.3
-pydantic>=2
+# --- LangGraph agent (Member 4) ---------------------------------------------
+langgraph==1.2.25
+langchain-core==1.9.0
+langchain-ollama==1.2.0
+pydantic==2.14.4
 
-# RAG tool (ChromaDB + Ollama embeddings)
-chromadb>=0.5
-langchain-chroma>=0.2
-langchain-community>=0.3
-langchain-text-splitters>=0.3
-pypdf>=4
+# --- RAG tool: ChromaDB + Ollama embeddings (Member 2) ------------------------
+chromadb==1.5.9
+langchain-chroma==1.2.0
+langchain-community==0.4.2
+langchain-text-splitters==1.2.0
+pypdf==7.2.0
 
-# Neo4j tool
-neo4j>=5.8
-python-dotenv>=1.0
+# --- Neo4j tool (Member 3) ---------------------------------------------------
+neo4j==6.4.1
+python-dotenv==1.2.4
 
-# Web UI (Member 5): FastAPI server for the three.js frontend in ui/static
-fastapi>=0.115
-uvicorn[standard]>=0.30
-httpx>=0.27   # FastAPI TestClient in tests/test_ui_smoke.py
+# --- Web UI (Member 5) -------------------------------------------------------
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+httpx==0.29.0
 
-# Tests
-pytest>=8
-
-# Only needed to open/re-run the ML notebook (ml/credit_risk_model.ipynb)
-# matplotlib>=3.8
-# seaborn>=0.13
-# jupyter
+# --- Tests and release checks (Members 6 and 7) -------------------------------
+pytest==9.2.0
