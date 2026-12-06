@@ -1,5 +1,3 @@
-"""Structured action log (JSON lines). Sensitive values are redacted, no reasoning is stored."""
-
 import json
 import os
 from datetime import datetime, timezone
@@ -38,7 +36,7 @@ def log_action(state, action, tool_name=None, tool_input=None, status="ok",
         "error_code": error_code,
         **(extra or {}),
     }
-    if tool_output is not None:  # the complete result the tool returned, not the 200-character summary
+    if tool_output is not None:
         record["tool_output"] = _sanitize(tool_output, OUTPUT_SENSITIVE_KEYS)
     os.makedirs(os.path.dirname(LOG_PATH) or ".", exist_ok=True)
     with open(LOG_PATH, "a", encoding="utf-8") as f:

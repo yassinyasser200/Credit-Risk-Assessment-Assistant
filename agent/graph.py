@@ -40,7 +40,7 @@ def _get_llm():
     if _default_llm is None:
         model = (os.getenv("OLLAMA_MODEL") or "").strip()
         if not model:
-            raise RuntimeError("OLLAMA_MODEL is not set. Configure it in .env (see .env.example).")
+            raise RuntimeError("OLLAMA_MODEL is not set. Configure it in .env ")
         kwargs = {
             "model": model,
             "base_url": (os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434").strip(),
@@ -59,7 +59,6 @@ def _get_decider():
 
 
 class Action(BaseModel):
-    # Filled BEFORE the action: parts of the latest request that still have no tool result.
     uncovered_parts: list[str] = Field(
         default_factory=list,
         description="Parts of the latest request with no tool observation yet. Empty only if all are covered.",
@@ -73,7 +72,6 @@ class Action(BaseModel):
 
 
 class Plan(BaseModel):
-    """Request analysis: which kinds of information the latest request needs."""
     needs_risk_estimate: bool = False
     needs_lending_principles: bool = False
     needs_product_facts: bool = False
@@ -85,7 +83,6 @@ PLAN_TOOLS = (("needs_risk_estimate", "predict_credit_risk"),
 
 
 def _plan(state):
-    """One narrow yes/no analysis of the request. A failure means no plan, never a crash."""
     try:
         plan = _get_llm().with_structured_output(Plan).invoke(build_plan_prompt(state))
         return [tool for flag, tool in PLAN_TOOLS if getattr(plan, flag, False)]
@@ -125,7 +122,6 @@ def _decide(state, n, hint=None):
 
 
 def _followup_hint(state):
-    """Detect when a single partial tool call clearly left part of the latest request uncovered."""
     latest_user = next(
         (m["content"].lower() for m in reversed(state["messages"]) if m.get("role") == "user"),
         "",
@@ -166,7 +162,7 @@ def decision_node(state: AgentState):
                 and len(state["messages"]) >= 2
                 and state["messages"][-2].get("kind") == "question")
     hint = None
-    # The model may stop after the first successful tool although the request needs more.
+
     if action.action == "final_answer" and (remaining or action.uncovered_parts):
         hint = ("Do not give the final answer yet. "
                 f"Tools this request needs that have no result yet: {remaining or 'none'}. "
@@ -346,7 +342,7 @@ def run_agent(user_text: str, conversation_state=None) -> dict:
         "iteration_count": 0,
         "pending_action": None,
         "plan": None,
-        "tool_results": [],  # observations belong to one run; messages carry the history
+        "tool_results": [],
         "action_log": [],
         "missing_fields": prev["missing_fields"],
         "final_response": None,

@@ -1,5 +1,3 @@
-"""Conditional-edge functions and the five-cycle limit."""
-
 from agent.state import AgentState
 
 MAX_ITERATIONS = 5

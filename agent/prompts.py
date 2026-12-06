@@ -1,11 +1,9 @@
-"""Prompt templates and prompt/observation builders for the agent."""
-
 import json
 import os
 
-MAX_OBS_CHARS = 3000   # per observation sent to the LLM
-MAX_OBS_ITEMS = 6      # most recent observations shown to the LLM (state keeps all)
-MAX_MATCH_CHARS = 600  # per retrieved RAG passage
+MAX_OBS_CHARS = 3000
+MAX_OBS_ITEMS = 6
+MAX_MATCH_CHARS = 600
 
 DECISION_PROMPT = """You are the decision step of a credit risk assistant (educational prototype).
 Choose exactly ONE next action:
