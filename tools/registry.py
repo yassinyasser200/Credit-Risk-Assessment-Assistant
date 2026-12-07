@@ -1,16 +1,3 @@
-"""Tool registry for the LangGraph agent.
-
-Loads the three team tools, turns each one into a LangChain tool (StructuredTool with an
-argument schema and the description the LLM reads) and wraps it so the graph always sees the
-same envelope:
-
-    {"tool": str, "status": "ok" | "no_result" | "error", "data": ..., "warnings": [str]}
-
-On errors, data = {"code": "UPPER_SNAKE_CODE", "message": str} and, for missing ML
-fields, data["missing"] = [field names]. The three owners' own return shapes are
-left untouched; the adapters below translate them.
-"""
-
 import importlib
 import re
 

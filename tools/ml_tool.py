@@ -1,11 +1,3 @@
-"""ML tool: predict_credit_risk(features) -> dict.
-
-This is the section 9 function of ml/credit_risk_model.ipynb, copied here unchanged in
-behaviour so the agent can import it as `tools.ml_tool.predict_credit_risk`.
-The only differences from the notebook cell: the model is loaded lazily from
-ml/credit_risk_model.joblib (override with ML_MODEL_PATH) instead of at import time.
-"""
-
 import os
 from pathlib import Path
 
