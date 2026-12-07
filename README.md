@@ -1,4 +1,4 @@
-# Credit Risk Assessment Assistant (merged project)
+# Credit Risk Assessment Assistant
 
 Educational prototype. It estimates a credit-risk category, retrieves lending guidance and explores a
 fictional lending-policy graph. It never approves or rejects a loan.
@@ -13,21 +13,7 @@ One LangGraph agent (`agent/`) decides which of three tools to call, with a hard
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    U([User Question]) --> D["Decision Node - LLM<br/>cycle 1: plan = which tools the request needs<br/>every cycle: choose the next action<br/>guard: re-decide if a planned tool is uncovered"]
-    D --> R{route_action}
-    R -- tool_call --> T["Tool Node<br/>ML inputs: evidence check<br/>then tool.invoke - LangChain tools"]
-    R -- ask_user --> A[Ask Node] --> E1([END: wait for user])
-    R -- final_answer --> F["Finalize Node - LLM<br/>grounded answer from tool results"]
-    T --- ML["predict_credit_risk - ML"]
-    T --- RAG["search_lending_docs - ChromaDB"]
-    T --- KG["query_lending_graph - Neo4j"]
-    T --> C{"iteration < 5?"}
-    C -- yes --> D
-    C -- no --> F
-    F --> E2([END])
-```
+docs/architecture.pdf
 
 ## Layout
 
