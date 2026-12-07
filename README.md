@@ -24,7 +24,7 @@ tools/            the three tools the agent calls
 ml/               notebook, dataset, saved model (credit_risk_model.joblib)
 rag/              config, ingest, corpus PDFs, chroma_store (already built)
 knowledge_graph/  Neo4j connection, queries, seed script
-tests/            test_agent_loop.py, test_graph_tool.py, test_ml_tool.py, test_rag_tool.py
+tests/            test_agent.py, test_graph_tool.py, test_ml_tool.py, test_rag_tool.py, test_ui_smoke.py
 docs/             teammates' READMEs and Neo4j screenshots
 ask.py            RAG-only demo (from the RAG role)
 app.py            web UI server (FastAPI)                                    
@@ -54,7 +54,11 @@ ollama pull nomic-embed-text
 python -m knowledge_graph.seed_graph      # prints: Seeded 18 nodes and 24 relationships.
 ```
 
-**RAG**: the vector store is already built in `rag/chroma_store`. To rebuild it: `python -m rag.ingest`.
+**RAG**: the vector store is already built in `rag/chroma_store`. `python -m rag.ingest` only populates an empty store. To rebuild an existing collection from the PDFs, run:
+
+```powershell
+python -c "from rag.ingest import main; main(rebuild=True)"
+```
 
 ## Run
 

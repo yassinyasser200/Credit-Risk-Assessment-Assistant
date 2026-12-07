@@ -122,12 +122,12 @@ required documents or policies go to the Neo4j tool instead.
 
 ## Tests
 
-`required_tests/test_rag_tool.py` tests the tool on its own:
+`tests/test_rag_tool.py` tests the tool on its own:
 - the persisted store holds documents, metadata and embeddings (reads Chroma directly, no Ollama needed);
 - an empty query is a controlled error;
 - result shape (`text`, `source`, `page`), no-match, empty-store and search-failure handling;
 - a live semantic search, skipped when Ollama is not running.
 
 ```powershell
-pytest required_tests/test_rag_tool.py -v
+pytest tests/test_rag_tool.py -v
 ```

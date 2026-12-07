@@ -143,11 +143,11 @@ RETURN path;                                                   // product -> con
 
 ## Tests
 
-`required_tests/test_graph_tool.py` tests the tool on its own: the seed data is consistent, results map to
+`tests/test_graph_tool.py` tests the tool on its own: the seed data is consistent, results map to
 entities / relationships / facts, bad intents and parameters never reach the database, user text is never
 Cypher, a stopped database gives a controlled error. The last test runs against the real database and is
 skipped when Neo4j is not running.
 
 ```powershell
-pytest required_tests/test_graph_tool.py -v
+pytest tests/test_graph_tool.py -v
 ```

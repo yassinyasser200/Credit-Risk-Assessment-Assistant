@@ -163,11 +163,11 @@ The LLM runs at temperature 0. Set `AGENT_DEBUG=1` to print each decision.
 
 ## Tests
 
-`required_tests/test_agent.py` tests the agent with a scripted fake LLM, so it needs no Ollama or Neo4j:
+`tests/test_agent.py` tests the agent with a scripted fake LLM, so it needs no Ollama or Neo4j:
 state, graph structure, each tool selected and run, the next action chosen from earlier results, early stop,
 asking for missing information and resuming, invalid input, tool crashes, the planning step, the five-cycle
 limit with unresolved findings, grounding, LLM failure, per-iteration logging and redaction.
 
 ```powershell
-pytest required_tests/test_agent.py -v
+pytest tests/test_agent.py -v
 ```
