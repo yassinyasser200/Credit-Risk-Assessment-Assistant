@@ -27,15 +27,6 @@ def _get_model():
 
 
 def predict_credit_risk(features: dict) -> dict:
-    """Estimate the credit risk (chance of default) of one loan applicant.
-
-    features must contain:
-      person_income (yearly income), person_emp_length (years employed), loan_amnt (loan amount),
-      loan_int_rate (interest rate %), cb_person_cred_hist_length (years of credit history),
-      person_home_ownership (RENT, OWN, MORTGAGE, OTHER),
-      loan_intent (EDUCATION, MEDICAL, VENTURE, PERSONAL, DEBTCONSOLIDATION, HOMEIMPROVEMENT),
-      cb_person_default_on_file (Y or N: has the person defaulted before?)
-    """
     missing = [f for f in NUMBER_FIELDS + list(CHOICE_FIELDS) if f not in features]
     if missing:
         return {"status": "error", "error": "missing fields - ask the user for them", "missing_fields": missing}

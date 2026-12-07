@@ -155,11 +155,8 @@ ARGS_SCHEMAS = {
 
 
 def _wrap(name, fn):
-    """Adapter from a teammate's native function to the common envelope."""
     if name == "predict_credit_risk":
         def wrapped(features, evidence=None):
-            # the agent checks `evidence` against the conversation before it calls the tool
-            # (it needs the messages); the model itself only receives the features
             return normalize_result(name, fn(clean_ml_features(features)))
     elif name == "search_lending_docs":
         def wrapped(query, top_k=None):
@@ -172,10 +169,6 @@ def _wrap(name, fn):
 
 
 def make_tool(name, fn):
-    """Turn a function into the LangChain tool the agent calls with tool.invoke(args).
-
-    The description is what the decision LLM reads; the schema validates the arguments.
-    """
     return StructuredTool.from_function(func=fn, name=name, description=DESCRIPTIONS[name],
                                         args_schema=ARGS_SCHEMAS[name])
 
